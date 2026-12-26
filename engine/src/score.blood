@@ -1,0 +1,125 @@
+/// Scores a post. One signal is never enough to hide a post, however strong it is.
+namespace dross
+
+/// Bit numbers in the result. `extension/src/engine.ts` names them for people, in the same order.
+pub const STOCK_PHRASES: u32 = 0
+pub const HOOK: u32 = 1
+pub const CONTRAST_TEMPLATE: u32 = 2
+pub const ONE_LINE_PARAGRAPHS: u32 = 3
+pub const EMOJI_LIST: u32 = 4
+pub const CHATBOT_LEFTOVERS: u32 = 5
+pub const DECORATIVE_LETTERS: u32 = 6
+pub const EMPTY_PRAISE: u32 = 7
+pub const ENGAGEMENT_BAIT: u32 = 8
+pub const HASHTAG_WALL: u32 = 9
+pub const MENTION_WALL: u32 = 10
+pub const MONEY_BAIT: u32 = 11
+pub const HIDDEN_CHARACTERS: u32 = 12
+pub const FOLLOW_TRADING: u32 = 13
+pub const COPIED_TEXT: u32 = 14
+pub const REPEAT_AUTHOR: u32 = 15
+
+/// What the page knows and the text doesn't show.
+pub const IS_REPLY: u32 = 1
+pub const IS_COPIED: u32 = 2
+pub const IS_REPEAT_AUTHOR: u32 = 4
+
+@derive(Copy, Eq, Show)
+pub enum Verdict { Fine, Borderline, Strong }
+
+@derive(Copy)
+pub struct Result { score: u32, signals: u32, verdict: Verdict }
+
+/// The scores at which a post is labelled, and at which it may be hidden.
+@derive(Copy)
+priv struct Limits { label: u32, hide: u32 }
+
+priv fn limits(level: u32) -> Limits {
+    if level == 0 { return Limits { label: 55, hide: 80 } }
+    if level == 1 { return Limits { label: 40, hide: 60 } }
+    Limits { label: 25, hide: 45 }
+}
+
+@derive(Copy)
+priv struct Tally { score: u32, signals: u32, count: u32, off: u32 }
+
+priv fn Tally.add(mut t: Tally, signal: u32, points: u32) {
+    if points == 0 || (t.off >> signal) & 1 == 1 { return }
+    t.score += points
+    t.signals = t.signals | (1u32 << signal)
+    t.count += 1
+}
+
+/// `context` is the `IS_*` bits, `off` the signals the user turned off, and `level` 0, 1 or 2 from
+/// relaxed to strict.
+pub fn score(post: str, context: u32, off: u32, level: u32) -> Result {
+    let c = clean(post)
+    let text = c.text.view_of()
+    let words = count_words(text)
+    let is_reply = context & IS_REPLY != 0
+    let t = Tally { score: 0, signals: 0, count: 0, off }
+
+    t.add(STOCK_PHRASES, by_count(count_phrases(text, STOCK, 3), 15, 35, 50))
+    t.add(HOOK, when(count_phrases(text[0..std.num.min(text.len(), 140)], HOOKS, 1) > 0, 25))
+    t.add(CONTRAST_TEMPLATE, when(count_phrases(text, CONTRAST, 1) > 0, 25))
+    t.add(ONE_LINE_PARAGRAPHS, when(is_one_line_paragraphs(text, words), 25))
+    t.add(EMOJI_LIST, when(c.marked_lines >= 3, 20))
+    t.add(CHATBOT_LEFTOVERS, when(count_phrases(text, RESIDUE, 1) > 0, 60))
+    t.add(DECORATIVE_LETTERS, when(c.styled >= 8, 25))
+    t.add(EMPTY_PRAISE, when(is_reply && words <= 12 && count_phrases(text, PRAISE, 1) > 0, 25))
+    t.add(ENGAGEMENT_BAIT, by_count(count_phrases(text, BAIT, 2), 40, 55, 55))
+    t.add(MONEY_BAIT, by_count(count_phrases(text, MONEY, 2), 25, 50, 50))
+    t.add(FOLLOW_TRADING, by_count(count_phrases(text, TRADING, 2), 25, 50, 50))
+    let tags = count_marked(text, 0x23)
+    t.add(HASHTAG_WALL, when(tags >= 5 || (tags >= 3 && tags * 2 >= words), 30))
+    t.add(MENTION_WALL, when(count_marked(text, 0x40) >= 5, 30))
+    t.add(HIDDEN_CHARACTERS, when(c.hidden >= 2, 35))
+    // Strangers do write the same few words, such as "congrats on the new job", so that alone isn't enough.
+    t.add(COPIED_TEXT, when(context & IS_COPIED != 0, if words < 8 { 35 } else { 50 }))
+    // A record of flagged posts adds to a finding. It never makes one.
+    t.add(REPEAT_AUTHOR, when(context & IS_REPEAT_AUTHOR != 0 && t.count > 0, 20))
+
+    let l = limits(level)
+    let total = std.num.min(t.score, 100)
+    let verdict: Verdict = if total >= l.hide && t.count >= 2 {
+        .Strong
+    } else if total >= l.label {
+        .Borderline
+    } else {
+        .Fine
+    }
+    Result { score: total, signals: t.signals, verdict }
+}
+
+priv fn when(yes: bool, points: u32) -> u32 { if yes { points } else { 0 } }
+
+priv fn by_count(n: u64, one: u32, two: u32, more: u32) -> u32 {
+    if n == 0 { 0 } else if n == 1 { one } else if n == 2 { two } else { more }
+}
+
+/// Words that start with `mark`, such as `#tag`.
+priv fn count_marked(text: [u8], mark: u8) -> u64 {
+    let n: u64 = 0
+    for i in 0..text.len() {
+        if text[i] != mark || i + 1 >= text.len() || !is_word(text[i + 1]) { continue }
+        if i == 0 || !is_word(text[i - 1]) { n += 1 }
+    }
+    n
+}
+
+/// Six or more lines, nearly all short, and enough words that it isn't just a list of names.
+priv fn is_one_line_paragraphs(text: [u8], words: u64) -> bool {
+    if words < 30 { return false }
+    let lines: u64 = 0
+    let short: u64 = 0
+    let at: u64 = 0
+    while at < text.len() {
+        let start = at
+        let end = std.bytes.next_line(text, mut at)
+        let n = count_words(text[start..end])
+        if n == 0 { continue }
+        lines += 1
+        if n <= 12 { short += 1 }
+    }
+    lines >= 6 && short * 10 >= lines * 8 && words >= lines * 3
+}

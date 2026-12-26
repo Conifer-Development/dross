@@ -1,0 +1,97 @@
+namespace dross
+
+priv fn has(r: Result, signal: u32) -> bool { (r.signals >> signal) & 1 == 1 }
+
+priv fn at_balanced(post: str) -> Result { score(post, 0, 0, 1) }
+
+test "ordinary posts are fine" {
+    assert at_balanced("Finally fixed the bug that's been haunting me since Tuesday. It was a typo.").verdict == .Fine
+    assert at_balanced("lunch was good").score == 0
+    assert at_balanced("").score == 0
+    assert at_balanced("At the end of the day we walked home").verdict == .Fine
+    assert at_balanced("Doing a live feed of Google Earth this weekend. Thoughts?").verdict == .Fine
+}
+
+test "a hook with stock phrases and bait is strong" {
+    let r = at_balanced("Nobody is talking about this.\n\nAI is a game changer.\n\nLet that sink in.\n\nBookmark this and follow me for more.")
+    assert r.verdict == .Strong
+    assert has(r, HOOK) && has(r, STOCK_PHRASES) && has(r, ENGAGEMENT_BAIT)
+}
+
+test "one signal never hides a post, at any level" {
+    for level in 0..3u32 {
+        let r = score("As an AI language model, I can't have opinions on this.", 0, 0, level)
+        assert has(r, CHATBOT_LEFTOVERS)
+        assert r.verdict == .Borderline
+    }
+}
+
+test "curly quotes and decorative letters match plain phrases" {
+    assert has(at_balanced("Here\u{2019}s the thing about databases"), STOCK_PHRASES)
+    let r = at_balanced("\u{1d5df}\u{1d5f2}\u{1d601} \u{1d601}\u{1d5f5}\u{1d5ee}\u{1d601} \u{1d600}\u{1d5f6}\u{1d5fb}\u{1d5f8} \u{1d5f6}\u{1d5fb}")
+    assert has(r, STOCK_PHRASES) && has(r, DECORATIVE_LETTERS)
+}
+
+test "phrases match whole words only" {
+    assert !has(at_balanced("the smart if risky move"), ENGAGEMENT_BAIT)
+    assert has(at_balanced("rt if you remember this"), ENGAGEMENT_BAIT)
+}
+
+test "a gap stays on its line and has a limit" {
+    assert has_phrase(b"comment guide and i'll send it", b"comment * and i'll")
+    assert !has_phrase(b"comment guide\nand i'll send it", b"comment * and i'll")
+    assert !has_phrase(b"comment one two three four five six seven eight nine ten and i'll", b"comment * and i'll")
+    assert has_phrase(b"i made $4000", b"i made $*")
+}
+
+test "praise counts only in short replies" {
+    assert has(score("Great point, well said!", IS_REPLY, 0, 1), EMPTY_PRAISE)
+    assert !has(score("Great point, well said!", 0, 0, 1), EMPTY_PRAISE)
+    assert score("Great point, well said!", IS_REPLY, 0, 1).verdict == .Fine
+    assert score("Great point, well said!", IS_REPLY | IS_COPIED, 0, 1).verdict == .Strong
+}
+
+test "a few words that others also wrote are fine, a copied sentence is labelled" {
+    assert score("Congrats on the new job!", IS_REPLY | IS_COPIED, 0, 1).verdict == .Fine
+    let post = "Finally fixed the bug that's been haunting me since Tuesday."
+    assert score(post, IS_COPIED, 0, 1).verdict == .Borderline
+}
+
+test "hidden characters count inside words, not in emoji" {
+    assert has(at_balanced("fr\u{200b}ee mon\u{200b}ey"), HIDDEN_CHARACTERS)
+    assert !has(at_balanced("\u{1f468}\u{200d}\u{1f469}\u{200d}\u{1f467} \u{200b} hi \u{200b}"), HIDDEN_CHARACTERS)
+}
+
+test "hashtags, mentions and emoji lists" {
+    assert has(at_balanced("New post #ai #tech #growth #startup #money"), HASHTAG_WALL)
+    assert !has(at_balanced("Watching the final #worldcup"), HASHTAG_WALL)
+    assert has(at_balanced("hey @a @b @c @d @e"), MENTION_WALL)
+    assert !has(at_balanced("mail me a@b.com c@d.com e@f.com g@h.com i@j.com"), MENTION_WALL)
+    assert has(at_balanced("Tools:\n\u{2705} one\n\u{2705} two\n\u{2705} three"), EMOJI_LIST)
+}
+
+test "a repeat author alone means nothing" {
+    let r = score("Good morning from Lisbon", IS_REPEAT_AUTHOR, 0, 2)
+    assert r.score == 0 && r.verdict == .Fine
+}
+
+test "signals the user turned off don't count" {
+    let post = "Bookmark this. It's a game changer."
+    assert has(at_balanced(post), ENGAGEMENT_BAIT)
+    assert !has(score(post, 0, 1u32 << ENGAGEMENT_BAIT, 1), ENGAGEMENT_BAIT)
+}
+
+test "text that isn't UTF-8 is left alone" {
+    assert export_score([0xff, 0xfe, 0x41], 0, 0, 2) == 0
+    assert export_fingerprint([0xff, 0xfe, 0x41]) == 0
+}
+
+test "copies match even with small edits, and different posts don't" {
+    let a = "This project is going to change how we think about money, get in early before everyone else does https://a.com/x"
+    let b = "@bob This project is going to change how we think about money, get in early before everyone does! https://b.com/y"
+    let c = "We spent the weekend repainting the kitchen and I still have blue paint in my hair somehow, send help please"
+    assert distance(fingerprint(a), fingerprint(b)) < distance(fingerprint(a), fingerprint(c))
+    assert distance(fingerprint(a), fingerprint(c)) > 16
+    assert fingerprint("so true lol") == 0
+    assert fingerprint("great point my dear friend") == fingerprint("Great point, my dear friend!")
+}

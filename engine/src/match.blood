@@ -1,0 +1,76 @@
+/// Finds list phrases in cleaned text.
+namespace dross
+
+priv const GAP: u64 = 40
+
+/// How many different phrases of `list` are in `text`, up to `limit`.
+pub fn count_phrases(text: [u8], list: str, limit: u64) -> u64 {
+    let hits: u64 = 0
+    let src = std.bytes.of_str(list)
+    let at: u64 = 0
+    while at < src.len() && hits < limit {
+        let start = at
+        let end = std.bytes.next_line(src, mut at)
+        if end > start && has_phrase(text, src[start..end]) { hits += 1 }
+    }
+    hits
+}
+
+/// Whether `phrase` is in `text` on word boundaries. `*` matches up to `GAP` bytes without a line break.
+pub fn has_phrase(text: [u8], phrase: [u8]) -> bool {
+    let star = std.bytes.find_byte(phrase, 0, phrase.len(), 0x2a)
+    let head = trim_end(phrase[0..star])
+    if head.len() == 0 {
+        // A phrase that starts with `*` only needs something before it on the line.
+        if star >= phrase.len() { return false }
+        let rest = trim_start(phrase[star + 1..])
+        return rest.len() > 0 && find_word(text, 1, text.len(), rest) < text.len()
+    }
+    let from: u64 = 0
+    while from < text.len() {
+        let at = find_word(text, from, text.len(), head)
+        if at >= text.len() { return false }
+        if star >= phrase.len() || rest_follows(text, at + head.len(), phrase[star + 1..]) { return true }
+        from = at + 1
+    }
+    false
+}
+
+priv fn rest_follows(text: [u8], from: u64, rest: [u8]) -> bool {
+    let line_end = std.bytes.find_byte(text, from, text.len(), 0x0a)
+    let star = std.bytes.find_byte(rest, 0, rest.len(), 0x2a)
+    let part = trim_start(trim_end(rest[0..star]))
+    // A closing `*` needs at least one more word on the line.
+    if part.len() == 0 { return count_words(text[from..line_end]) > 0 }
+    let end = std.num.min(line_end, from + GAP + part.len())
+    let at = find_word(text, from, end, part)
+    if at >= end { return false }
+    star >= rest.len() || rest_follows(text, at + part.len(), rest[star + 1..])
+}
+
+/// Where `needle` starts in `text[from..end]` as whole words, or `end`.
+priv fn find_word(text: [u8], from: u64, end: u64, needle: [u8]) -> u64 {
+    let at = from
+    while at < end {
+        let hit = std.bytes.find(text, at, end, needle)
+        if hit >= end { return end }
+        let stop = hit + needle.len()
+        let open = hit == 0 || !is_word(needle[0]) || !is_word(text[hit - 1])
+        let shut = stop >= text.len() || !is_word(needle[needle.len() - 1]) || !is_word(text[stop])
+        if open && shut { return hit }
+        at = hit + 1
+    }
+    end
+}
+
+priv fn trim_end(b: [u8]) -> [u8] {
+    let n = b.len()
+    while n > 0 && b[n - 1] == 0x20 { n -= 1 }
+    b[0..n]
+}
+
+priv fn trim_start(b: [u8]) -> [u8] {
+    let i: u64 = 0
+    while i < b.len() && b[i] == 0x20 { i += 1 }
+    b[i..]
+}
