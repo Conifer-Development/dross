@@ -1,0 +1,24 @@
+/// Feasibility spike: scores a post by counting stock phrases.
+namespace dross
+
+const PHRASES: [str; 6] = ["game changer", "let that sink in", "here's the thing", "read that again", "it's not just", "delve into"]
+
+pub fn score_text(text: str) -> i32 {
+    let hits: i32 = 0
+    for p in PHRASES {
+        if text.contains(p) {
+            hits += 1
+        }
+    }
+    hits
+}
+
+@export("dross_score") pub fn dross_score(text: [u8]) -> i32 {
+    let s = std.text.from_utf8_slice(text) catch { std.Malformed { .. } => return -1 }
+    score_text(s)
+}
+
+test "counts stock phrases" {
+    assert score_text("this is a game changer. let that sink in") == 2
+    assert score_text("lunch was good") == 0
+}
