@@ -1,0 +1,5 @@
+Package {
+    name: "dross"
+    version: "0.1.0"
+    ffi: Ffi { symbols: ["dross_score"] }
+}
