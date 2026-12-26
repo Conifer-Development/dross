@@ -9,7 +9,9 @@ Checked on 26 December 2026.
 2. Nobody can reliably tell whether a single post was written by AI. Posts are too short. Dross should judge whether a
    post reads like slop or behaves like spam, and combine several signals.
 3. Blood works for the scoring engine: it ran in real Chromium and Firefox extensions. Rattle can't run in a browser.
-4. Hiding posts on the page carries much less risk under X's terms than blocking accounts or calling X's endpoints.
+4. X already scores posts for slop and can drop flagged accounts from recommendations. In the code it published, the score
+   skips replies and isn't used in ranking, so a filter on your side still has work to do.
+5. Hiding posts on the page carries much less risk under X's terms than blocking accounts or calling X's endpoints.
 
 ## What exists
 
@@ -34,6 +36,27 @@ What to take from them:
   shipped three releases in December.
 - **Shared account lists need moderation.** A group can flag someone they dislike. Leave them out of the first version.
 
+## What X's own algorithm does
+
+From [xai-org/x-algorithm](https://github.com/xai-org/x-algorithm) at commit 303c941 (24 December 2026). The spam, slop,
+label, visibility and ranking code was read. Model training and serving, clustering and rule-engine plumbing were only
+searched for keywords. X's older repository was not read. X left out the prompts and replaced real thresholds with
+placeholders, so this shows the design, not the live settings.
+
+- **X gives posts a `slop_score`.** The annotator that produces it skips replies (`grox/flows/upa/task_filter.py`).
+- **Slop can earn a label.** `llm_slop_user` marks an account for 7 days and `llm_slop_post` marks a post for 30
+  (`abuse-enforcement-service/service-lib/rules/`). An account marked this way drops out of recommendations, but people
+  who follow it still see its posts.
+- **Copied text is acted on in search only,** not in feeds or replies.
+- **Ranking doesn't use slop.** No slop or spam input was found in the ranking of ordinary posts. It adds up predicted
+  actions, and rewards replies (weight 5), quotes (7) and shares by copied link (20) far more than likes (0.7). That is
+  what engagement bait asks for.
+- **Your own signals weigh a lot.** "Not interested" (-62) and mute (-59) each outweigh many likes. Dross never presses
+  them for you, but they are worth using by hand.
+
+What Dross took from it: ignore a single match when looking for coordinated spam, do nothing when data is missing, and
+ask for a minimum of evidence. Copied replies are where X's published code does least, so Dross covers them.
+
 ## Slop identifiers
 
 | Source | What it offers | Can we use it? |
@@ -42,6 +65,11 @@ What to take from them:
 | [Slop Sans](https://github.com/context-dot-dev/slopsans) | Font that underlines clichés: 165 of 215 test phrases found in full, 2 of 217 clean sentences flagged | Ask first. The repo has no overall license |
 | [Slop Sans Everywhere](https://github.com/NousResearch/slop-sans-extension) | Puts that font on every page | MIT code around the same font |
 | [Distil AI Slop Detector](https://github.com/distil-labs/distil-ai-slop-detector) | 270M model that runs in the browser | Not as it is. 242 MB, trained on essays, and its 100% score is on that same essay data |
+
+[Context.dev](https://context.dev) made Slop Sans. Besides its phrase rules it has a small model that scores passages, based
+on EcoGPT's DualDet v3. By its own tests that model catches 91.3% of AI text with 1% false alarms. It wants at least 45 words,
+which most posts don't have, and an outside test by Sulat found that politely asking a chatbot to write differently gets
+most text past it. Dross uses none of its code or lists.
 
 FeedHive makes the right point: one pattern is normal in human writing, and several together read as slop.
 
@@ -89,7 +117,7 @@ automation refused to load, so it is unread.
 only give extensions JavaScript access to the page, so a thin layer stays in TypeScript. Blood is pre-alpha and
 breaks compatibility between versions, so the version stays pinned.
 
-I tested this in a Boat sandbox with a six-phrase scorer ([`spike/`](../spike)):
+I first tested this in a Boat sandbox with a six-phrase scorer:
 
 | Browser | Page policy | Scoring in the page script | Scoring in the background script |
 |---|---|---|---|
@@ -98,8 +126,8 @@ I tested this in a Boat sandbox with a six-phrase scorer ([`spike/`](../spike)):
 | Firefox 162 | X's real policy | Works | Works |
 | Firefox 162 | Blocks every script | Works | Works |
 
-The module is 21 KB, or 8 KB compressed. A post took 2 to 9 microseconds, though a full engine will do more work. The
-test page copied X's security policy. It wasn't X itself. Safari and Firefox for Android are untested.
+The test page copied X's security policy. It wasn't X itself. The full engine is 45 KB and runs in the page script. Its
+results are in [the measurements](MEASUREMENTS.md).
 
 **Rattle: not in the product.** [Rattle](https://github.com/anthropics/rattle) only builds x86-64 Linux programs, so it
 can't produce anything a browser runs. Its authors call it an unmaintained research preview that shouldn't be

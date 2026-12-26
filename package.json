@@ -1,0 +1,22 @@
+{
+  "name": "dross",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Labels or filters posts on X that read like slop, on your device.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "engine": "tools/check-engine.sh",
+    "types": "tsc --noEmit",
+    "build": "node tools/build.mjs",
+    "test": "node tests/run.mjs"
+  },
+  "devDependencies": {
+    "@types/chrome": "0.3.10",
+    "esbuild": "0.28.2",
+    "geckodriver": "8.0.0",
+    "playwright": "1.66.1",
+    "selenium-webdriver": "4.55.0",
+    "typescript": "7.1.2"
+  }
+}

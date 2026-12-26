@@ -1,0 +1,133 @@
+/// Turns a post into plain lower-case bytes that the rules can match, and counts what was unusual on the way.
+namespace dross
+
+pub struct Clean {
+    /// ASCII is itself, in lower case. Any other letter is three bytes of 0x80 or more. Words are split by
+    /// one space and lines by one `\n`.
+    text: std.bytes.Bytes
+    /// Letters written in a decorative Unicode alphabet.
+    styled: u64
+    /// Invisible characters inside a word.
+    hidden: u64
+    /// Lines that start with an emoji, arrow or bullet.
+    marked_lines: u64
+}
+
+priv const SPACE: u32 = 0x20
+priv const NEWLINE: u32 = 0x0a
+
+pub fn clean(s: str) -> Clean {
+    let out = std.bytes.Bytes.with_capacity(s.len() + 8)
+    let styled: u64 = 0
+    let hidden: u64 = 0
+    let marked: u64 = 0
+    let line_start = true
+    let pending: u64 = 0
+    for c in s.chars() {
+        if is_hidden(c) {
+            pending += 1
+            continue
+        }
+        let plain = fold(c)
+        if plain != c && c >= 0x1d400 { styled += 1 }
+        if pending > 0 {
+            if is_ascii_letter(plain) && ends_in_letter(out.view_of()) { hidden += pending }
+            pending = 0
+        }
+        if plain == NEWLINE {
+            break_with(mut out, 0x0a)
+            line_start = true
+        } else if plain == SPACE {
+            break_with(mut out, 0x20)
+        } else if is_symbol(plain) {
+            if line_start && is_marker(plain) { marked += 1 }
+            line_start = false
+            break_with(mut out, 0x20)
+        } else {
+            line_start = false
+            push(mut out, plain)
+        }
+    }
+    Clean { text: out, styled, hidden, marked_lines: marked }
+}
+
+/// Ends the current word or line. A line break replaces a space before it.
+priv fn break_with(mut out: std.bytes.Bytes, b: u8) {
+    let n = out.len()
+    if n == 0 { return }
+    let last = out.view_of()[n - 1]
+    if last == 0x0a { return }
+    if last == 0x20 {
+        if b == 0x0a {
+            out.resize(n - 1, 0)
+            out.push_byte(b)
+        }
+        return
+    }
+    out.push_byte(b)
+}
+
+priv fn push(mut out: std.bytes.Bytes, c: u32) {
+    if c < 0x80 {
+        out.push_byte(c.to_u8())
+        return
+    }
+    // Chinese, Japanese and Korean don't put spaces between words, so each character counts as one.
+    let alone = is_cjk(c)
+    if alone { break_with(mut out, 0x20) }
+    out.push_byte((0x80 | ((c >> 14) & 0x7f)).to_u8())
+    out.push_byte((0x80 | ((c >> 7) & 0x7f)).to_u8())
+    out.push_byte((0x80 | (c & 0x7f)).to_u8())
+    if alone { break_with(mut out, 0x20) }
+}
+
+/// Plain form of a character: lower case, straight quotes, and the letter behind a decorative one.
+priv fn fold(c: u32) -> u32 {
+    if c < 0x80 {
+        if c >= 0x41 && c <= 0x5a { return c + 32 }
+        if c == 0x0d || c == 0x09 { return SPACE }
+        return c
+    }
+    if c == 0x2018 || c == 0x2019 || c == 0x02bc { return 0x27 }
+    if c == 0x201c || c == 0x201d { return 0x22 }
+    if c == 0x2013 || c == 0x2014 { return 0x2d }
+    if c == 0xa0 || (c >= 0x2000 && c <= 0x200a) || c == 0x202f || c == 0x3000 { return SPACE }
+    if c == 0x2028 || c == 0x2029 { return NEWLINE }
+    if c >= 0xff01 && c <= 0xff5e { return fold(c - 0xfee0) }
+    if c >= 0x1d400 && c <= 0x1d6a3 { return 0x61 + ((c - 0x1d400) % 52) % 26 }
+    if c >= 0x1d7ce && c <= 0x1d7ff { return 0x30 + (c - 0x1d7ce) % 10 }
+    c
+}
+
+priv fn is_hidden(c: u32) -> bool { c == 0x200b || c == 0x2060 || c == 0xfeff || c == 0xad }
+
+/// Joiners and variation selectors are part of an emoji, so they count as symbols here.
+priv fn is_symbol(c: u32) -> bool {
+    c == 0x2022 || c == 0x200c || c == 0x200d || (c >= 0xfe00 && c <= 0xfe0f)
+        || (c >= 0x2190 && c <= 0x2bff) || (c >= 0x1f000 && c <= 0x1faff)
+}
+
+priv fn is_marker(c: u32) -> bool { c != 0x200c && c != 0x200d && !(c >= 0xfe00 && c <= 0xfe0f) }
+
+priv fn is_cjk(c: u32) -> bool {
+    (c >= 0x3040 && c <= 0x9fff) || (c >= 0xac00 && c <= 0xd7af) || (c >= 0x20000 && c <= 0x323af)
+}
+
+priv fn is_ascii_letter(c: u32) -> bool { c >= 0x61 && c <= 0x7a }
+
+priv fn ends_in_letter(b: [u8]) -> bool { b.len() > 0 && is_ascii_letter(b[b.len() - 1].to_u32()) }
+
+/// Part of a word: a letter, a digit, or any byte of a non-ASCII letter.
+pub fn is_word(b: u8) -> bool { b >= 0x80 || (b >= 0x61 && b <= 0x7a) || (b >= 0x30 && b <= 0x39) }
+
+pub fn count_words(text: [u8]) -> u64 {
+    let n: u64 = 0
+    let inside = false
+    for b in text {
+        let w = is_word(b)
+        // An apostrophe doesn't end a word: "it's" is one.
+        if w && !inside { n += 1 }
+        inside = w || (inside && b == 0x27)
+    }
+    n
+}

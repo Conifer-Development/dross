@@ -1,7 +1,13 @@
 # Dross
 
-An open source browser extension that hides slop and spam on X. Read `docs/PLAN.md` first. The evidence behind it is in
-`docs/RESEARCH.md`.
+An open source browser extension that labels or filters slop and spam on X. Read `docs/PLAN.md` first. The evidence is in
+`docs/RESEARCH.md` and the results are in `docs/MEASUREMENTS.md`.
+
+- `engine/`: the scorer, in Blood. The order of signals in `score.blood` must match `SIGNALS` in `extension/src/engine.ts`
+  and `tools/engine.mjs`.
+- `extension/`: the page script and popup, in TypeScript. Only `page.ts` knows X's markup.
+- `tests/`: installs Dross in Chromium and Firefox on a page built like X. Its posts are made up.
+- `tools/`: build and measuring scripts. After changing phrases or points, rerun `tools/measure.mjs` and update the table.
 
 ## Rules
 
@@ -24,7 +30,9 @@ An open source browser extension that hides slop and spam on X. Read `docs/PLAN.
 
 Run builds, tests and browsers in a Boat sandbox, not on this computer. Docs: https://docs.boat.dev/llms.txt
 
-- Create: `id=$(boat new --json | jq -r 'select(.event=="ready") | .id')`
+- Create: `id=$(boat new --no-env --type large --json | jq -r 'select(.event=="ready") | .id')`. `--no-env` keeps the
+  account's logins and secrets out.
 - Copy: `boat push "$id" .`
 - Run: `boat exec "$id" --cwd <folder> --timeout 100 "<command>"` (the default timeout is 30 s)
+- Check: `npm ci`, `npm run engine`, `npm run types`, `npm run build`, then `FIREFOX=<path> npm test`
 - When done: `boat stop "$id"` or `boat delete "$id" --yes`

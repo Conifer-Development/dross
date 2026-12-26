@@ -1,0 +1,86 @@
+/// Finds copied posts. Posts that share most of their word pairs get 64-bit fingerprints that differ in few
+/// bits (Charikar's simhash).
+namespace dross
+
+priv const FNV_START: u64 = 0xcbf29ce484222325
+priv const FNV_PRIME: u64 = 0x100000001b3
+
+/// 0 means the post is too short to compare: people often write the same three words.
+pub fn fingerprint(post: str) -> u64 {
+    let c = clean(post)
+    let hashes = word_hashes(c.text.view_of())
+    let n = hashes.len()
+    if n < 4 { return 0 }
+    // With few words, one change is a different post, so only an exact copy should match.
+    if n < 8 {
+        let all: u64 = FNV_START
+        for h in hashes { all = mix(all ^ h) }
+        return std.num.max(all, 1)
+    }
+    let votes: [i32; 64] = [0; 64]
+    for i in 0..n {
+        vote(mut votes, hashes[i])
+        if i + 1 < n { vote(mut votes, mix(hashes[i] ^ (hashes[i + 1] << 1))) }
+    }
+    let out: u64 = 0
+    for bit in 0..64u64 {
+        if votes[bit] > 0 { out = out | (1u64 << bit) }
+    }
+    std.num.max(out, 1)
+}
+
+/// How many bits differ.
+pub fn distance(a: u64, b: u64) -> u32 {
+    let x = a ^ b
+    let n: u32 = 0
+    while x != 0 {
+        x = x & (x - 1)
+        n += 1
+    }
+    n
+}
+
+priv fn vote(mut votes: [i32; 64], h: u64) {
+    for bit in 0..64u64 {
+        if (h >> bit) & 1 == 1 { votes[bit] += 1 } else { votes[bit] -= 1 }
+    }
+}
+
+/// One hash per word. Links and names are left out, because copied spam changes those.
+priv fn word_hashes(text: [u8]) -> Vec<u64> {
+    let out: Vec<u64> = []
+    let at: u64 = 0
+    while at < text.len() {
+        let end = at
+        while end < text.len() && text[end] != 0x20 && text[end] != 0x0a { end += 1 }
+        let word = text[at..end]
+        if !is_link_or_name(word) {
+            let h = hash_word(word)
+            if h != FNV_START { out.push(h) }
+        }
+        at = end + 1
+    }
+    out
+}
+
+priv fn is_link_or_name(word: [u8]) -> bool {
+    word.len() > 0
+        && (word[0] == 0x40 || std.bytes.find(word, 0, word.len(), "://") < word.len()
+            || std.bytes.find(word, 0, word.len(), ".com/") < word.len())
+}
+
+@overflow(wrap)
+priv fn hash_word(word: [u8]) -> u64 {
+    let h: u64 = FNV_START
+    for b in word {
+        if is_word(b) { h = (h ^ b.to_u64()) * FNV_PRIME }
+    }
+    if h == FNV_START { h } else { mix(h) }
+}
+
+@overflow(wrap)
+priv fn mix(x: u64) -> u64 {
+    let a = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9
+    let b = (a ^ (a >> 27)) * 0x94d049bb133111eb
+    b ^ (b >> 31)
+}

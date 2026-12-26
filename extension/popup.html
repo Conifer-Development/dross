@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Dross</title>
+<link rel="stylesheet" href="popup.css">
+<main>
+  <header>
+    <h1>Dross</h1>
+    <p id="count" role="status"></p>
+  </header>
+
+  <fieldset class="modes">
+    <legend>When a post reads like slop</legend>
+    <label><input type="radio" name="mode" value="label"><span>Label</span></label>
+    <label><input type="radio" name="mode" value="filter"><span>Filter</span></label>
+    <label><input type="radio" name="mode" value="off"><span>Off</span></label>
+  </fieldset>
+  <p class="hint" id="mode-hint"></p>
+
+  <fieldset class="modes">
+    <legend>Strictness</legend>
+    <label><input type="radio" name="level" value="0"><span>Relaxed</span></label>
+    <label><input type="radio" name="level" value="1"><span>Balanced</span></label>
+    <label><input type="radio" name="level" value="2"><span>Strict</span></label>
+  </fieldset>
+
+  <fieldset class="places">
+    <legend>Where</legend>
+    <label><input type="checkbox" name="forYou">For You</label>
+    <label><input type="checkbox" name="replies">Replies</label>
+    <label><input type="checkbox" name="search">Search</label>
+    <label><input type="checkbox" name="following">Following</label>
+    <label><input type="checkbox" name="elsewhere">Profiles and lists</label>
+  </fieldset>
+
+  <details id="allowed-section">
+    <summary>Allowed accounts <span id="allowed-count"></span></summary>
+    <ul id="allowed"></ul>
+    <p class="hint" id="allowed-empty">Choose “Allow” on a labelled post to always leave that account alone.</p>
+  </details>
+
+  <details>
+    <summary>Help measure Dross <span id="example-count"></span></summary>
+    <label class="switch"><input type="checkbox" id="collecting">Show “Slop” and “Fine” buttons on posts</label>
+    <p class="hint">Your choices stay on this device until you export them.</p>
+    <p class="buttons"><button id="export" type="button">Export</button><button id="clear" type="button">Delete all</button></p>
+  </details>
+</main>
+<script src="popup.js"></script>
+</html>

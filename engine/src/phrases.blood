@@ -1,0 +1,335 @@
+/// The phrase lists, one phrase per line. Matching is on lower-case text with plain quotes, and only on
+/// whole words. `*` stands for up to 40 characters on the same line.
+///
+/// Many come from FeedHive's AI Slop Detector (MIT, see NOTICE). A phrase belongs here if it says little
+/// in almost any post. If people often use it to mean something, leave it out.
+namespace dross
+
+priv const STOCK: str = """
+it's worth noting
+it's important to note
+at the end of the day
+let's dive in
+let's break it down
+buckle up
+without further ado
+navigate the complexities
+look no further
+unlock the power
+unlock your potential
+unlock the full potential
+harness the power
+harness the potential
+take it to the next level
+take your * to the next level
+here's the thing
+here's the deal
+here's the kicker
+here's the truth
+the hard truth
+the uncomfortable truth
+the harsh truth
+the truth is
+let that sink in
+read that again
+the future is bright
+the possibilities are endless
+only time will tell
+in today's fast-paced world
+ever-evolving landscape
+ever-changing landscape
+a testament to
+game changer
+game-changer
+game changing
+game-changing
+this changes everything
+the rules have changed
+the game has changed
+nobody is talking about
+no one is talking about
+what nobody tells you
+what no one tells you
+most people miss
+most people don't realize
+the best part?
+the result?
+the catch?
+the lesson?
+and honestly?
+no fluff
+hits different
+that's it. that's the
+in a world where
+imagine a world where
+rapidly evolving
+paradigm shift
+delve into
+double down on
+the secret sauce
+move the needle
+consistency is key
+trust the process
+your future self will thank you
+thrilled to announce
+humbled to announce
+thrilled to share
+the bottom line:
+this is just the beginning
+we're still early
+wake up call
+wake-up call
+agree?
+thoughts?
+agree or disagree
+am i wrong?
+who else
+let me know in the comments
+wait for it
+"""
+
+/// Checked only in the first 140 characters.
+priv const HOOKS: str = """
+unpopular opinion:
+hot take:
+stop doing
+stop using
+stop scrolling
+here's how
+here's what
+here's why
+here are * lessons
+here are * ways
+here are * tools
+here are * things
+here are * prompts
+here are * ai
+i spent * hours
+i analyzed *
+i studied *
+i asked chatgpt
+i was today years old
+i don't usually post this
+most people think
+most people don't
+most people use
+99% of people
+90% of people
+95% of people
+nobody is talking about
+no one is talking about
+nobody talks about
+* are cooked
+* is cooked
+* just killed
+* is dead.
+rip *
+breaking: * just
+holy sh*t
+this is insane
+this is wild
+mind blown
+what if i told you
+picture this
+a thread
+imagine this:
+the wealthy don't
+rich people don't
+"""
+
+priv const CONTRAST: str = """
+it's not just * it's
+it's not about * it's about
+isn't just * it's
+isn't about * it's about
+this isn't * this is
+this is not * this is
+it isn't * it's
+that's not * that's
+not because * but because
+not just * but
+the question isn't *
+the problem isn't *
+don't * . do *
+stop * . start *
+you don't need * you need
+"""
+
+priv const RESIDUE: str = """
+as an ai language model
+as an ai assistant
+as a large language model
+i hope this helps
+certainly! here
+sure! here
+absolutely! here
+here's a tweet
+here's a polished version
+here is a polished version
+here's a revised version
+here is a revised version
+here's a more engaging
+would you like me to
+let me know if you'd like
+let me know if you want me to
+i cannot fulfill
+i can't fulfill
+i can't assist with
+my knowledge cutoff
+contentreference
+oaicite
+turn0search
+[insert *
+[your name]
+[company name]
+"""
+
+priv const PRAISE: str = """
+great point
+great insight
+great insights
+great post
+great share
+great thread
+great breakdown
+great perspective
+well said
+so true
+this is gold
+pure gold
+absolute gold
+spot on
+couldn't agree more
+could not agree more
+love this perspective
+love this insight
+thanks for sharing
+thank you for sharing
+valuable insight
+valuable insights
+insightful
+powerful message
+powerful words
+well articulated
+well put
+this resonates
+truly inspiring
+keep it up
+keep shining
+exactly this
+facts
+"""
+
+priv const BAIT: str = """
+like and retweet
+like & retweet
+like and repost
+like & repost
+like + rt
+like + retweet
+like + repost
+rt if
+retweet if
+repost if
+repost this
+like if you
+like this if
+tag someone who
+tag a friend
+tag 3 friends
+bookmark this
+save this post
+save this for later
+save this thread
+comment * and i'll
+comment * and i will
+comment * below and
+comment * to get
+reply * and i'll
+reply * and i will
+drop a * below
+drop a * in the comments
+follow me for
+follow for more
+follow for daily
+follow so you don't miss
+follow @* for
+turn on notifications
+turn on post notifications
+share this with someone
+before it's deleted
+before they delete
+you won't believe
+watch till the end
+watch until the end
+"""
+
+priv const TRADING: str = """
+follow for follow
+follow back
+followback
+f4f
+follow me i follow
+i follow back
+follow and i'll follow
+let's connect
+looking to connect with
+drop your handle
+drop your handles
+drop your @
+say hi and
+say hello and
+gain followers
+gain * followers
+grow together
+small accounts
+engage with everyone
+mutuals
+"""
+
+priv const MONEY: str = """
+dm me
+send me a dm
+check my bio
+check my pinned
+check my profile
+link in bio
+link in my bio
+link in the comments
+whatsapp
+join my telegram
+join our telegram
+telegram group
+telegram channel
+free airdrop
+claim your
+claim now
+giveaway
+100x
+1000x
+passive income
+financial freedom
+guaranteed profit
+guaranteed returns
+guaranteed returns
+make money online
+make * a day
+make * per day
+make * a month
+made * in * days
+i made $*
+turned $* into
+double your
+recovered my
+trading signals
+signal group
+my mentor
+crypto gem
+next gem
+presale
+pre-sale
+limited spots
+spots left
+spots are limited
+onlyfans
+"""
