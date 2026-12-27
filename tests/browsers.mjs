@@ -2,8 +2,9 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { writeFile } from "node:fs/promises";
-import { resolve } from "node:path";
+import { mkdtemp, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { chromium } from "playwright";
 import { download } from "geckodriver";
 import { Builder } from "selenium-webdriver";
@@ -18,9 +19,11 @@ import firefox from "selenium-webdriver/firefox.js";
 
 export async function openChromium(port) {
   const folder = resolve("dist/chrome");
+  // CHROMIUM names another build, such as an old version.
   const context = await chromium.launchPersistentContext("", {
-    channel: "chromium", headless: true, ignoreHTTPSErrors: true, viewport: { width: 620, height: 900 },
-    args: [`--disable-extensions-except=${folder}`, `--load-extension=${folder}`, `--host-resolver-rules=MAP x.com 127.0.0.1:${port}`],
+    ...(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : { channel: "chromium" }), headless: true, ignoreHTTPSErrors: true, viewport: { width: 620, height: 900 },
+    ignoreDefaultArgs: ["--headless", "--headless=old"],
+    args: ["--headless=new", `--disable-extensions-except=${folder}`, `--load-extension=${folder}`, `--host-resolver-rules=MAP x.com 127.0.0.1:${port}`],
   });
   // Chromium derives the id of an unpacked extension from its folder.
   const id = [...createHash("sha256").update(folder).digest("hex").slice(0, 32)].map((c) => String.fromCharCode(97 + parseInt(c, 16))).join("");
@@ -52,8 +55,9 @@ export async function openFirefox(port) {
   options.setAcceptInsecureCerts(true);
   const driver = await new Builder().forBrowser("firefox").setFirefoxOptions(options)
     .setFirefoxService(new firefox.ServiceBuilder(await download()).addArguments("--allow-system-access")).build();
-  execFileSync("zip", ["-qr", resolve("build/firefox.zip"), "."], { cwd: "dist/firefox" });
-  await driver.installAddon(resolve("build/firefox.zip"), true);
+  const packed = join(await mkdtemp(join(tmpdir(), "dross-firefox-")), "dross.zip");
+  execFileSync("zip", ["-qr", packed, "."], { cwd: "dist/firefox" });
+  await driver.installAddon(packed, true);
   const open = async (url) => {
     const before = await driver.getAllWindowHandles();
     // Only Firefox itself may open an extension's page.

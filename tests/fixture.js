@@ -1,4 +1,4 @@
-// Draws posts with the parts of X's markup that Dross reads. Every post here is made up.
+// Draws posts with the parts of X's markup that Dross reads, for its older site and its newer one. Every post here is made up.
 const column = document.querySelector("main");
 const make = (tag, attributes = {}, ...children) => {
   const node = document.createElement(tag);
@@ -7,7 +7,10 @@ const make = (tag, attributes = {}, ...children) => {
   return node;
 };
 
-window.fixture = { opened: 0 };
+/** `newer` picks the markup X moved signed-out visitors to in 2026. */
+window.fixture = { opened: 0, newer: false };
+const POSTS = 'article[data-testid="tweet"], li > div > [data-navigation-stop]';
+const PROFILE = document.querySelector("header").innerHTML;
 
 /** `[fire]` in a post becomes an image, the way X draws emoji. */
 function body(text) {
@@ -15,25 +18,48 @@ function body(text) {
   return make("div", { "data-testid": "tweetText", lang: "en" }, ...parts);
 }
 
-function article({ id, author, text, quote }) {
+function article({ id, author, text, quote, replies = "3", likes = "41" }) {
   const time = make("a", { href: `/${author}/status/${id}` }, make("time", { datetime: "2026-12-26" }, "1h"));
   const node = make("article", { "data-testid": "tweet", role: "article", tabindex: "0" },
     make("div", { "data-testid": "User-Name" }, make("a", { href: `/${author}` }, `@${author}`), time));
   if (text) node.append(body(text));
   if (quote) node.append(make("div", { role: "link", tabindex: "0" }, body(quote)));
+  node.append(make("div", { role: "group" }, make("button", { "data-testid": "reply" }, replies), make("button", { "data-testid": "like" }, likes)));
   return node;
 }
+
+/** The newer site: emoji are text, a quote is an article of its own, and the post you opened has neither an address nor ids. */
+function newerArticle({ id, author, text, quote, more, replies = "3", likes = "41" }) {
+  const opened = location.pathname.endsWith(`/status/${id}`);
+  const words = (value, attributes) => make("span", attributes, make("span", {}, value.replaceAll("[fire]", "🔥")));
+  const count = (name, value) => make("div", { "data-engagement-action": name }, make("button", {}, make("span", {}, value)));
+  const inner = make("article", {}, make("div", { class: "author" }, make("a", { href: `/${author}` }, `@${author}`), make("a", { href: `/${author}/status/${id}` }, "1h")));
+  if (text) {
+    const box = make("div", { lang: "en", class: "words" }, opened ? words(text, {}).firstChild : words(text, { id: `_r_${id}_-text` }));
+    if (more) box.append(" ", make("button", { lang: "en" }, "Show more"));
+    inner.append(box);
+  }
+  if (quote) inner.append(make("div", { "data-navigation-stop": "" }, make("article", {}, make("div", { lang: "en", class: "words" }, make("span", {}, quote)))));
+  inner.append(make("div", { role: "group" }, count("reply", replies), count("like", likes)));
+  if (opened) return make("div", { "data-navigation-stop": "", tabindex: "-1" }, inner);
+  const link = make("a", { href: `/${author}/status/${id}`, "aria-hidden": "true" });
+  return make("div", { role: "article", tabindex: "0", "data-navigation-stop": "", "data-href": `/${author}/status/${id}` }, link, inner);
+}
+
+fixture.articles = () => [...document.querySelectorAll(POSTS)];
 
 /** Shows a page of posts without loading a new document, as X does. */
 fixture.show = ({ path = "/home", tab = 0, posts }) => {
   history.pushState({}, "", path);
+  document.querySelector("header").innerHTML = fixture.newer ? "" : PROFILE;
   const tabs = ["For you", "Following"].map((name, i) => make("div", { role: "tab", "aria-selected": String(i === tab) }, name));
   const cells = posts.map((post) => {
-    const cell = make("div", { "data-testid": "cellInnerDiv" }, make("div", {}, article(post)));
+    const cell = fixture.newer ? make("li", {}, make("div", {}, newerArticle(post)))
+      : make("div", { "data-testid": "cellInnerDiv" }, make("div", {}, article(post)));
     cell.addEventListener("click", () => fixture.opened++);
     return cell;
   });
-  column.replaceChildren(...(path === "/home" ? [make("div", { role: "tablist" }, ...tabs)] : []), make("section", {}, ...cells));
+  column.replaceChildren(...(path === "/home" ? [make("div", { role: "tablist" }, ...tabs)] : []), make("section", {}, ...(fixture.newer ? [make("ul", {}, ...cells)] : cells)));
 };
 
 fixture.selectTab = (tab) => {
@@ -42,23 +68,24 @@ fixture.selectTab = (tab) => {
 
 /** X reuses an article for another post while you scroll. */
 fixture.recycle = (index, { id, author, text }) => {
-  const node = document.querySelectorAll("article")[index];
+  const node = fixture.articles()[index];
+  if (fixture.newer) return node.replaceChildren(...newerArticle({ id, author, text }).childNodes), node.setAttribute("data-href", `/${author}/status/${id}`);
   node.querySelector("time").closest("a").setAttribute("href", `/${author}/status/${id}`);
   node.querySelector('[data-testid="tweetText"]').replaceWith(body(text));
 };
 
 /** What a person sees: for each post, whether it is visible and what Dross wrote above it. */
-fixture.read = () => [...document.querySelectorAll("article")].map((node) => {
+fixture.read = () => fixture.articles().map((node) => {
   const note = node.previousElementSibling;
-  const root = note?.localName === "dross-note" ? note.shadowRoot : undefined;
+  const root = note?.localName === "dross-note" && note.getClientRects().length ? note.shadowRoot : undefined;
   return {
     visible: node.getClientRects().length > 0,
     note: root?.querySelector(".why").textContent ?? null,
-    buttons: [...(root?.querySelectorAll("button") ?? [])].map((b) => b.textContent + (b.ariaPressed === "true" ? "*" : "")),
+    buttons: [...(root?.querySelectorAll("button:not(.mark)") ?? [])].map((b) => b.textContent + (b.ariaPressed === "true" ? "*" : "")),
   };
 });
 
 fixture.press = (index, name) => {
-  const root = document.querySelectorAll("article")[index].previousElementSibling.shadowRoot;
-  [...root.querySelectorAll("button")].find((b) => b.textContent === name).click();
+  const root = fixture.articles()[index].previousElementSibling.shadowRoot;
+  [...root.querySelectorAll("button")].find((b) => (b.textContent || b.ariaLabel) === name).click();
 };

@@ -1,23 +1,41 @@
-// Installs Dross in Chromium and Firefox and uses it on a page built like X. Run `npm run build` first.
+// Installs Dross in Chromium and Firefox and uses it on a page built like X's older site and like its newer one.
+// Run `npm run build` first. ONLY=openChromium or ONLY=openFirefox runs one browser.
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { mkdir, readFile } from "node:fs/promises";
-import { createServer } from "node:https";
+import { mkdir } from "node:fs/promises";
 import { openChromium, openFirefox } from "./browsers.mjs";
+import { serve } from "./server.mjs";
 
 const SLOP = "Nobody is talking about this.\n\nAI is a game changer.\n\nLet that sink in.\n\nBookmark this and follow me for more.";
-const BORDERLINE = "As an AI language model, I can't have opinions on this.";
+/** The model finds this one a little like slop. */
+const BORDERLINE = "Reminder: your network is your net worth.";
 const FINE = "Finally fixed the bug that's been haunting me since Tuesday. It was a typo.";
 const PLAIN = "We planted tomatoes along the south wall and the cat has already dug up two.";
+const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 const post = (id, author, text, more) => ({ id: String(id), author, text, ...more });
 
-async function test({ name, x, popup }) {
+async function test({ name: browser, x, popup }, newer) {
+  const name = `${browser}, ${newer ? "newer" : "older"} site`, shot = (what) => `shots/${browser}-${newer ? "newer" : "older"}-${what}.png`;
+  let installed = true;
   const read = async () => {
     // Dross looks at the page once per frame. Two frames and a pause let it finish.
+    const look = () => x.run(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 80)))));
     await x.front();
-    await x.run(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 80)))));
+    await look();
+    if (installed) await settle();
+    await look();
     return x.run(() => fixture.read());
   };
+  /** What Dross tells the popup about each tab with X open. */
+  const reports = () => popup.run(async () => {
+    const tabs = await chrome.tabs.query({});
+    return (await Promise.all(tabs.map((tab) => chrome.tabs.sendMessage(tab.id, { report: true }).catch(() => undefined)))).filter(Boolean);
+  });
+  /** Waits until the model has answered for every post. Fails if Dross never stops asking. */
+  const settle = async () => {
+    for (const end = Date.now() + 90_000; Date.now() < end; await wait(40)) if ((await reports()).every((tab) => !tab.waiting)) return;
+    throw new Error("Dross is still asking the model after 90 seconds");
+  };
+  const setNewer = () => x.run((value) => { fixture.newer = value; }, newer);
   const show = async (page) => { await x.run((p) => fixture.show(p), page); return read(); };
   const press = async (index, button) => { await x.run((i, b) => fixture.press(i, b), index, button); return read(); };
   const choose = async (selector) => {
@@ -26,21 +44,44 @@ async function test({ name, x, popup }) {
     return read();
   };
   const plain = { visible: true, note: null, buttons: [] };
-  let passed = 0;
+  let passed = 0, total = 0;
   const step = async (title, run) => {
+    total++;
     try { await run(); passed++; } catch (error) { console.log(`FAIL ${name}: ${title}\n${error.stack}`); process.exitCode = 1; }
   };
 
-  const feed = [post(1, "guru", SLOP), post(2, "ana", FINE), post(3, "bot", BORDERLINE), post(4, "Me", SLOP),
+  await setNewer();
+  const feed = [post(1, "guru", SLOP), post(2, "ana", FINE), post(3, "bot", BORDERLINE),
+    // Dross can't tell who you are on the newer site yet: see docs/MEASUREMENTS.md.
+    post(4, "Me", newer ? "The kettle broke, so tea waits until Thursday." : SLOP),
     post(5, "ben", FINE, { quote: SLOP }), post(6, "cat", "", { quote: SLOP })];
 
-  await step("labels slop and hides nothing by default", async () => {
+  await step("takes clear cases off the page by default, and folds the rest", async () => {
+    const [slop, fine, borderline] = await show({ posts: feed });
+    assert.deepEqual([slop.visible, slop.note, fine], [false, null, plain]);
+    assert.deepEqual([borderline.visible, borderline.buttons], [false, ["Show", "Allow @bot"]]);
+    assert.equal(await x.run(() => document.querySelector('[data-testid="cellInnerDiv"], li').offsetHeight), 0, "nothing is left behind");
+    await x.picture(shot("remove"));
+    await popup.front();
+    await popup.run(() => location.reload());
+    await wait(500);
+    assert.equal(await popup.run(() => document.querySelector("#count").textContent), `${newer ? 5 : 4} read, 2 cleaned up`);
+    assert.match(await popup.run(() => document.querySelector("#removed").textContent), /@guruStock phrases, .*Show/);
+    await popup.run(() => { document.querySelector("#removed").closest("details").open = true; });
+    await popup.picture(shot("popup"));
+    await popup.run(() => [...document.querySelectorAll("#removed button")].find((b) => b.ariaLabel.endsWith("@guru")).click());
+    const [shown] = await read();
+    assert.deepEqual([shown.visible, shown.buttons], [true, ["Allow @guru"]]);
+  });
+
+  await step("only adds labels in Label mode", async () => {
+    await choose('[name="mode"][value="label"]');
     const [slop, fine, borderline, ...left] = await show({ posts: feed });
-    assert.match(slop.note, /^Reads like slop · .*Stock phrases.*Engagement bait/);
+    assert.match(slop.note, /^Reads like slop · Stock phrases, .*Engagement bait/);
     assert.deepEqual([slop.visible, borderline.visible], [true, true]);
-    assert.equal(borderline.note, "Reads like slop · Chatbot leftovers");
+    assert.equal(borderline.note, "Reads like slop · Overall pattern");
     assert.deepEqual([fine, ...left], [plain, plain, plain, plain], "fine posts, your own posts and quoted slop stay untouched");
-    await x.picture(`shots/${name}-label.png`);
+    await x.picture(shot("label"));
   });
 
   await step("leaves Following alone, and notices a change of tab", async () => {
@@ -50,27 +91,43 @@ async function test({ name, x, popup }) {
     assert.ok((await read())[0].note);
   });
 
-  await step("filters only clear cases, and shows one on request", async () => {
-    const [slop, , borderline] = await choose('[name="mode"][value="filter"]');
-    assert.match(slop.note, /^Filtered: reads like slop · /);
+  await step("folds only clear cases in Fold mode, and shows one on request", async () => {
+    const again = feed.map((item) => ({ ...item, id: `7${item.id}` }));
+    await show({ posts: again });
+    const [slop, , borderline] = await choose('[name="mode"][value="fold"]');
+    assert.match(slop.note, /^Folded: reads like slop · /);
     assert.deepEqual([slop.visible, slop.buttons], [false, ["Show", "Allow @guru"]]);
     assert.equal(borderline.visible, true);
     await x.run(() => document.body.classList.add("dark"));
-    await show({ posts: feed });
-    await x.picture(`shots/${name}-filter-dark.png`);
+    await show({ posts: again });
+    await x.picture(shot("fold-dark"));
     const [shown] = await press(0, "Show");
     assert.deepEqual([shown.visible, shown.buttons], [true, ["Allow @guru"]]);
     assert.equal(await x.run(() => fixture.opened), 0, "a click on the note must not open the post");
     await x.run(() => document.body.classList.remove("dark"));
   });
 
-  await step("counts posts for the popup", async () => {
-    const counts = await popup.run(async () => {
+  await step("opens the settings from a note, for windows without a toolbar", async () => {
+    const count = () => popup.run(async () => (await chrome.tabs.query({})).length);
+    const before = await count();
+    await x.run(() => fixture.press(2, "Dross settings"));
+    await wait(400);
+    assert.equal(await count(), before + 1);
+    await popup.run(async () => {
       const tabs = await chrome.tabs.query({});
-      const answers = await Promise.all(tabs.map((tab) => chrome.tabs.sendMessage(tab.id, "counts").catch(() => undefined)));
-      return answers.find(Boolean);
+      const own = (await chrome.tabs.getCurrent()).id;
+      const page = chrome.runtime.getURL("popup.html");
+      await chrome.tabs.remove(tabs.filter((tab) => tab.id !== own && tab.id === Math.max(...tabs.map((t) => t.id)) && page).map((tab) => tab.id));
     });
-    assert.deepEqual(counts, { labelled: 2, filtered: 0 });
+  });
+
+  await step("spots posts that farm replies", async () => {
+    const ask = "What are you building this weekend?";
+    const [farmed, asked, reached] = await show({ posts: [
+      post(60, "f1", ask, { replies: "258", likes: "102" }), post(61, "f2", ask + " I want to visit", { replies: "9", likes: "12" }),
+      post(62, "f3", "The bridge is closed until Monday.", { replies: "1.2K", likes: "900" })] });
+    assert.match(farmed.note, /^Folded: reads like spam · Question bait, Far more replies than usual/);
+    assert.deepEqual([asked, reached], [plain, plain]);
   });
 
   await step("allows an account and takes it back", async () => {
@@ -78,7 +135,7 @@ async function test({ name, x, popup }) {
     assert.equal((await show({ posts }))[0].visible, false);
     assert.deepEqual((await press(0, "Allow @guru"))[0], plain);
     await popup.run(() => location.reload());
-    await new Promise((done) => setTimeout(done, 500));
+    await wait(500);
     assert.equal(await popup.run(() => document.querySelector("#allowed li").firstChild.textContent), "@guru");
     assert.equal((await choose("#allowed button"))[0].visible, false);
   });
@@ -94,20 +151,29 @@ async function test({ name, x, popup }) {
     assert.match(three[2].note, /Empty praise, Copied text/);
   });
 
+  await step("folds a reply that gushes and repeats the post", async () => {
+    const posts = [post(80, "dev", "Postgres handles queues well until workers start polling thousands of times every second"),
+      post(81, "b1", "Such a powerful point! Polling thousands of times every second really hurts Postgres queues and workers."),
+      post(82, "b2", "We moved ours to Redis last year after the vacuum process fell behind.")];
+    const [opened, echo, reply] = await show({ path: "/dev/status/80", posts });
+    assert.deepEqual([opened, reply], [plain, plain]);
+    assert.match(echo.note, /Empty praise, Repeats the post/);
+  });
+
   await step("follows X when it reuses or removes an article", async () => {
     await show({ posts: [post(30, "one", SLOP), post(31, "two", SLOP)] });
     await x.run((next) => fixture.recycle(0, next), post(32, "three", "The library closes early on Sunday, so go in the morning."));
     const [reused, kept] = await read();
     assert.deepEqual(reused, plain);
     assert.equal(kept.visible, false);
-    await x.run(() => document.querySelectorAll("article")[1].remove());
+    await x.run(() => fixture.articles()[1].remove());
     await read();
     assert.equal(await x.run(() => document.querySelectorAll("dross-note").length), 0);
   });
 
   await step("reads emoji that X draws as images", async () => {
     const [list] = await show({ posts: [post(40, "list", "Bookmark this. My tools:\n[fire] one\n[fire] two\n[fire] three")] });
-    assert.match(list.note, /Emoji list/);
+    assert.match(list.note, /List format/);
   });
 
   await step("collects examples and clears them", async () => {
@@ -116,57 +182,106 @@ async function test({ name, x, popup }) {
     assert.deepEqual((await press(0, "Fine"))[0].buttons, ["Slop", "Fine*"]);
     const saved = await popup.run(async () => (await chrome.storage.local.get("examples")).examples);
     assert.deepEqual(saved, { 50: { id: "50", text: PLAIN, reply: false, slop: false } });
-    await popup.run(() => chrome.storage.local.remove("examples"));
-    assert.deepEqual((await read())[0].buttons, ["Slop", "Fine"]);
+    assert.deepEqual((await choose("#collecting"))[0], plain, "the buttons go, whatever was chosen");
+    await choose("#collecting");
+    await popup.run(() => location.reload());
+    await wait(500);
+    await popup.run(() => { window.confirm = () => false; });
+    assert.deepEqual((await choose("#clear"))[0].buttons, ["Slop", "Fine*"], "someone who says no keeps them");
+    await popup.run(() => { window.confirm = () => true; });
+    assert.deepEqual((await choose("#clear"))[0].buttons, ["Slop", "Fine"]);
     assert.deepEqual((await choose("#collecting"))[0], plain);
+  });
+
+  await step("keeps every change when several arrive at once", async () => {
+    await popup.run(() => Promise.all(["a", "b", "c", "d"].map((allow) => chrome.runtime.sendMessage({ change: { allow } }))));
+    const allowed = () => popup.run(async () => (await chrome.storage.local.get("preferences")).preferences.allowed);
+    assert.deepEqual((await allowed()).sort(), ["a", "b", "c", "d"]);
+    await popup.run(() => Promise.all(["a", "b", "c", "d"].map((disallow) => chrome.runtime.sendMessage({ change: { disallow } }))));
+    assert.deepEqual(await allowed(), []);
+  });
+
+  await step("judges a post again when its text changes, and one shown twice only once each", async () => {
+    await choose('[name="mode"][value="fold"]');
+    // The same post, cut short and whole. Each has its own answer, and Dross must stop asking.
+    const [short, whole] = await show({ posts: [post(70, "long", FINE, { more: true }), post(70, "long", SLOP)] });
+    assert.deepEqual([short.visible, whole.visible], [true, false]);
+    assert.deepEqual((await press(1, "Show"))[1].visible, true);
+    const praise = "Great point, well said!";
+    const copies = [1, 2, 3].map((n) => post(700 + n, `c${n}`, praise));
+    assert.match((await show({ path: "/dev/status/1", posts: copies }))[0].note, /Copied text/);
+    const other = "We moved ours to Redis last year after the vacuum process fell behind.";
+    const changed = await show({ path: "/dev/status/1", posts: copies.map((item) => ({ ...item, text: `${other} ${item.author}${item.id}` })).map((item, i) => (i ? { ...item, text: `${praise} ${i}` } : item)) });
+    assert.equal(changed[0].note, null, "what matched the old text no longer counts");
+    await choose('[name="mode"][value="remove"]');
+  });
+
+  await step("gives back every removed post, however many there are", async () => {
+    const posts = Array.from({ length: 230 }, (_, i) => post(3000 + i, `m${i}`, SLOP));
+    assert.ok((await show({ posts })).every((p) => !p.visible));
+    const listed = (await reports()).flatMap((tab) => tab.removed.map((item) => item.id));
+    assert.deepEqual(posts.filter((item) => !listed.includes(item.id)), []);
+    const all = await choose('[name="mode"][value="off"]');
+    assert.ok(all.every((p) => p.visible && !p.note), "Off brings all of them back");
+    await choose('[name="mode"][value="remove"]');
   });
 
   await step("keeps up with a long page", async () => {
     const posts = Array.from({ length: 300 }, (_, i) => post(1000 + i, `u${i}`, `${FINE} ${i} ${SLOP}`));
-    await show({ posts });
+    // Measured while the model is still answering, which is when a page is busiest.
+    await x.front();
+    await x.run((page) => fixture.show(page), { posts });
     const frames = await x.run(() => new Promise((done) => {
       const times = [];
       let last = performance.now();
       const next = (now) => {
         times.push(now - last); last = now;
         document.querySelector("main").dataset.n = String(times.length);
-        document.querySelector("section").append("");
+        document.querySelector("section").append(document.createElement("div"));
         times.length < 30 ? requestAnimationFrame(next) : done(times.slice(1).sort((a, b) => a - b));
       };
       requestAnimationFrame(next);
     }));
-    console.log(`${name}: with 300 posts on the page, the median frame took ${frames[14].toFixed(1)} ms, the slowest ${frames.at(-1).toFixed(1)} ms`);
+    assert.ok(frames[14] < 50, `the median frame took ${frames[14]} ms`);
+    await settle();
+    console.log(`${name}: with 300 new posts on the page, the median frame took ${frames[14].toFixed(1)} ms, the slowest ${frames.at(-1).toFixed(1)} ms`);
   });
 
   await step("turns off", async () => {
     await show({ posts: feed });
     assert.deepEqual(new Set((await choose('[name="mode"][value="off"]')).map((p) => p.visible && p.note)), new Set([null]));
-    await choose('[name="mode"][value="filter"]');
-    await popup.picture(`shots/${name}-popup.png`);
   });
 
-  console.log(`${name}: ${passed} of 11 passed`);
+  await step("a newer copy of the script takes over, and nothing is left when it goes", async () => {
+    await choose('[name="mode"][value="fold"]');
+    await show({ posts: [post(90, "guru", SLOP)] });
+    await x.run(() => document.dispatchEvent(new Event("dross-leave")));
+    assert.deepEqual((await read())[0], plain);
+  });
+
+  await step("uninstalling puts an open page back", async () => {
+    await x.run(() => location.reload());
+    await wait(800);
+    await setNewer();
+    await choose('[name="mode"][value="remove"]');
+    assert.equal((await show({ posts: [post(91, "guru", SLOP), post(92, "bot", BORDERLINE)] }))[0].visible, false);
+    await popup.run(() => { setTimeout(() => chrome.management.uninstallSelf(), 50); });
+    installed = false;
+    // Nothing on the page changes. Dross looks every 2 seconds whether it is still installed.
+    await wait(3000);
+    assert.deepEqual(await read(), [plain, plain]);
+  });
+
+  console.log(`${name}: ${passed} of ${total} passed`);
 }
 
 await mkdir("shots", { recursive: true });
-await mkdir("build", { recursive: true });
-execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=x.com",
-  "-keyout", "build/test.key", "-out", "build/test.crt"], { stdio: "ignore" });
-const files = { "/fixture.js": "text/javascript", "/fixture.css": "text/css" };
-const server = createServer({ key: await readFile("build/test.key"), cert: await readFile("build/test.crt") }, async (request, response) => {
-  const file = files[request.url] ? request.url : "/fixture.html";
-  // Tighter than X's own policy, so passing here means X's policy is fine too.
-  response.setHeader("content-security-policy", "default-src 'self'; script-src 'self'; style-src 'self'");
-  response.setHeader("content-type", files[file] ?? "text/html");
-  response.end(await readFile(`tests${file}`));
-}).listen(0, "127.0.0.1");
-await new Promise((done) => server.once("listening", done));
-
-const { port } = server.address();
-const results = await Promise.allSettled([openChromium, openFirefox].map(async (open) => {
-  const browser = await open(port);
-  try { await test(browser); } finally { await browser.close(); }
-}));
+const server = await serve();
+const browsers = [openChromium, openFirefox].filter((open) => !process.env.ONLY || open.name === process.env.ONLY);
+const results = await Promise.allSettled(browsers.flatMap((open) => [false, true].map(async (newer) => {
+  const browser = await open(server.port);
+  try { await test(browser, newer); } finally { await browser.close(); }
+})));
 for (const result of results) if (result.status === "rejected") { console.log("FAIL", result.reason); process.exitCode = 1; }
 server.close();
 process.exit();

@@ -1,14 +1,22 @@
 /// The functions the browser calls.
 namespace dross
 
-/// Bits 0-7 are the score, 8-9 the verdict (0 fine, 1 borderline, 2 strong) and 16-31 the signals.
+/// Bits 0-7 are the score, 8-9 the verdict (0 fine, 1 borderline, 2 strong) and 10-31 the signals.
 /// Text that isn't UTF-8 scores 0: with nothing to judge, the post stays.
 @export("dross_score")
 pub fn export_score(post: [u8], context: u32, off: u32, level: u32) -> u32 {
     let s = std.text.from_utf8_slice(post) catch { std.Malformed { .. } => return 0 }
     let r = score(s, context, off, level)
     let verdict: u32 = match r.verdict { .Fine => 0, .Borderline => 1, .Strong => 2 }
-    r.score | (verdict << 8) | (r.signals << 16)
+    r.score | (verdict << 8) | (r.signals << 10)
+}
+
+/// 1 when a reply mostly repeats the post it answers.
+@export("dross_echoes")
+pub fn export_echoes(reply: [u8], post: [u8]) -> u32 {
+    let r = std.text.from_utf8_slice(reply) catch { std.Malformed { .. } => return 0 }
+    let p = std.text.from_utf8_slice(post) catch { std.Malformed { .. } => return 0 }
+    if echoes(r, p) { 1 } else { 0 }
 }
 
 @export("dross_fingerprint")
@@ -19,3 +27,11 @@ pub fn export_fingerprint(post: [u8]) -> u64 {
 
 @export("dross_distance")
 pub fn export_distance(a: u64, b: u64) -> u32 { distance(a, b) }
+
+/// How many weights `dross_network` expects.
+@export("dross_network_size")
+pub fn export_network_size(layers: u32) -> u32 { network_size(layers.to_u64()).to_u32() }
+
+/// What the learned model makes of a post. See `network.blood`.
+@export("dross_network")
+pub fn export_network(weights: [f32], mut pieces: [f32], layers: u32) -> f32 { run_network(weights, mut pieces, layers.to_u64()) }

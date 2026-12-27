@@ -6,7 +6,7 @@ pub const STOCK_PHRASES: u32 = 0
 pub const HOOK: u32 = 1
 pub const CONTRAST_TEMPLATE: u32 = 2
 pub const ONE_LINE_PARAGRAPHS: u32 = 3
-pub const EMOJI_LIST: u32 = 4
+pub const LIST_FORMAT: u32 = 4
 pub const CHATBOT_LEFTOVERS: u32 = 5
 pub const DECORATIVE_LETTERS: u32 = 6
 pub const EMPTY_PRAISE: u32 = 7
@@ -18,11 +18,19 @@ pub const HIDDEN_CHARACTERS: u32 = 12
 pub const FOLLOW_TRADING: u32 = 13
 pub const COPIED_TEXT: u32 = 14
 pub const REPEAT_AUTHOR: u32 = 15
+pub const PROMOTION: u32 = 16
+pub const HYPE: u32 = 17
+pub const ECHO: u32 = 18
+pub const QUESTION_BAIT: u32 = 19
+pub const REPLY_FARM: u32 = 20
+pub const MILESTONE: u32 = 21
 
 /// What the page knows and the text doesn't show.
 pub const IS_REPLY: u32 = 1
 pub const IS_COPIED: u32 = 2
 pub const IS_REPEAT_AUTHOR: u32 = 4
+pub const IS_ECHO: u32 = 8
+pub const IS_REPLY_HEAVY: u32 = 16
 
 @derive(Copy, Eq, Show)
 pub enum Verdict { Fine, Borderline, Strong }
@@ -35,9 +43,9 @@ pub struct Result { score: u32, signals: u32, verdict: Verdict }
 priv struct Limits { label: u32, hide: u32 }
 
 priv fn limits(level: u32) -> Limits {
-    if level == 0 { return Limits { label: 55, hide: 80 } }
-    if level == 1 { return Limits { label: 40, hide: 60 } }
-    Limits { label: 25, hide: 45 }
+    if level == 0 { return Limits { label: 55, hide: 65 } }
+    if level == 1 { return Limits { label: 40, hide: 50 } }
+    Limits { label: 25, hide: 40 }
 }
 
 @derive(Copy)
@@ -60,16 +68,28 @@ pub fn score(post: str, context: u32, off: u32, level: u32) -> Result {
     let t = Tally { score: 0, signals: 0, count: 0, off }
 
     t.add(STOCK_PHRASES, by_count(count_phrases(text, STOCK, 3), 15, 35, 50))
-    t.add(HOOK, when(count_phrases(text[0..std.num.min(text.len(), 140)], HOOKS, 1) > 0, 25))
+    t.add(HOOK, when(count_phrases(text[0..std.num.min(text.len(), 140)], HOOKS, 1) > 0 || is_listicle(text), 25))
     t.add(CONTRAST_TEMPLATE, when(count_phrases(text, CONTRAST, 1) > 0, 25))
     t.add(ONE_LINE_PARAGRAPHS, when(is_one_line_paragraphs(text, words), 25))
-    t.add(EMOJI_LIST, when(c.marked_lines >= 3, 20))
+    t.add(LIST_FORMAT, when(c.marked_lines + count_list_lines(text) >= 3, 20))
     t.add(CHATBOT_LEFTOVERS, when(count_phrases(text, RESIDUE, 1) > 0, 60))
     t.add(DECORATIVE_LETTERS, when(c.styled >= 8, 25))
-    t.add(EMPTY_PRAISE, when(is_reply && words <= 12 && count_phrases(text, PRAISE, 1) > 0, 25))
+    if is_reply {
+        let short = if context & IS_ECHO != 0 { 30 } else { 12 }
+        let praise = if words <= short { count_phrases(text, PRAISE, 1) } else { 0 }
+        t.add(EMPTY_PRAISE, by_count(praise + count_phrases(text, FILLER, 2), 25, 45, 45))
+        t.add(ECHO, when(context & IS_ECHO != 0, 30))
+    }
     t.add(ENGAGEMENT_BAIT, by_count(count_phrases(text, BAIT, 2), 40, 55, 55))
     t.add(MONEY_BAIT, by_count(count_phrases(text, MONEY, 2), 25, 50, 50))
     t.add(FOLLOW_TRADING, by_count(count_phrases(text, TRADING, 2), 25, 50, 50))
+    t.add(PROMOTION, by_count(count_phrases(text, PROMO, 3), 20, 40, 50))
+    let loud = when(c.sirens > 0, 1) + when(c.shouted >= 5, 1)
+    t.add(HYPE, by_count(count_phrases(text, HYPED, 2) + loud.to_u64(), 25, 45, 55))
+    let greeting = words <= 2 && count_phrases(text, GREETINGS, 1) > 0
+    t.add(QUESTION_BAIT, by_count(count_phrases(text, QUESTIONS, 2) + when(greeting, 1).to_u64(), 25, 45, 45))
+    t.add(MILESTONE, by_count(count_phrases(text, MILESTONES, 2), 25, 40, 40))
+    t.add(REPLY_FARM, when(!is_reply && context & IS_REPLY_HEAVY != 0, 25))
     let tags = count_marked(text, 0x23)
     t.add(HASHTAG_WALL, when(tags >= 5 || (tags >= 3 && tags * 2 >= words), 30))
     t.add(MENTION_WALL, when(count_marked(text, 0x40) >= 5, 30))
@@ -97,12 +117,75 @@ priv fn by_count(n: u64, one: u32, two: u32, more: u32) -> u32 {
     if n == 0 { 0 } else if n == 1 { one } else if n == 2 { two } else { more }
 }
 
+/// Whether a reply mostly says the post again: at least 5 long words, and 6 in 10 of them are in the post.
+pub fn echoes(reply: str, post: str) -> bool {
+    let r = clean(reply)
+    let p = clean(post)
+    let text = r.text.view_of()
+    let source = p.text.view_of()
+    let long: u64 = 0
+    let shared: u64 = 0
+    let at: u64 = 0
+    while at < text.len() {
+        if !is_word(text[at]) {
+            at += 1
+            continue
+        }
+        let start = at
+        while at < text.len() && is_word(text[at]) { at += 1 }
+        if at - start < 5 { continue }
+        long += 1
+        if find_word(source, 0, source.len(), text[start..at]) < source.len() { shared += 1 }
+    }
+    long >= 5 && shared * 10 >= long * 6
+}
+
 /// Words that start with `mark`, such as `#tag`.
 priv fn count_marked(text: [u8], mark: u8) -> u64 {
     let n: u64 = 0
     for i in 0..text.len() {
         if text[i] != mark || i + 1 >= text.len() || !is_word(text[i + 1]) { continue }
         if i == 0 || !is_word(text[i - 1]) { n += 1 }
+    }
+    n
+}
+
+/// Whether the first line promises a list: "14 repos for your agent:" or "7 habits that changed my life".
+priv fn is_listicle(text: [u8]) -> bool {
+    let line = text[0..std.bytes.find_byte(text, 0, text.len(), 0x0a)]
+    let digits: u64 = 0
+    while digits < line.len() && is_digit(line[digits]) { digits += 1 }
+    let opens = digits > 0 && digits <= 3 && digits < line.len() && line[digits] == 0x20
+    let ends_open = line.len() > 0 && line[line.len() - 1] == 0x3a
+    if !opens && !(ends_open && has_number(line)) { return false }
+    // The thing counted comes soon after the number, so only the start of a line that opens with one matters.
+    let head = if opens { line[0..std.num.min(line.len(), digits + 40)] } else { line }
+    count_phrases(head, LISTED, 1) > 0
+}
+
+priv fn has_number(line: [u8]) -> bool {
+    for i in 0..line.len() {
+        if is_digit(line[i]) && (i == 0 || line[i - 1] == 0x20) { return true }
+    }
+    false
+}
+
+priv fn is_digit(b: u8) -> bool { b >= 0x30 && b <= 0x39 }
+
+/// Lines that start with "-", ">", "*" or a number and a dot. `clean` counts the ones that start with a symbol.
+priv fn count_list_lines(text: [u8]) -> u64 {
+    let n: u64 = 0
+    let at: u64 = 0
+    while at < text.len() {
+        let start = at
+        let end = std.bytes.next_line(text, mut at)
+        let line = text[start..end]
+        if line.len() < 3 { continue }
+        let i: u64 = 0
+        while i < line.len() && is_digit(line[i]) { i += 1 }
+        let numbered = i > 0 && i <= 2 && i + 1 < line.len() && (line[i] == 0x2e || line[i] == 0x29) && line[i + 1] == 0x20
+        let dashed = (line[0] == 0x2d || line[0] == 0x3e || line[0] == 0x2a) && line[1] == 0x20
+        if numbered || dashed { n += 1 }
     }
     n
 }
