@@ -84,8 +84,8 @@ and does slightly better.
 ## Where it fails
 
 - **Technology posts.** It marks about 8% of the fine ones, twice the usual share. Launches and advice look like farming.
-- **Old tweets.** On tweets from before chatbots it marks about 8%. Of 45 marked ones read by hand, about 20 were mistakes, often
-  short posts with a hashtag.
+- **Old tweets.** On tweets from before chatbots, the extension marks about 8%, nearly all of them because of this model. Of 45
+  marked ones, about 20 were mistakes, often short posts with a hashtag.
 - **Posts under three words.** It learned from none that short. The extension doesn't ask it about those.
 - **Other languages and other sites.** It only learned from English posts on X.
 - **Whose judgment it is.** AI readers taught it and tested it, so it shares their taste. No human panel has checked it.

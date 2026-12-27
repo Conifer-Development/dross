@@ -16,9 +16,12 @@ export function trim<T>(map: Map<string, T>, limit: number, onPage: ReadonlySet<
   }
 }
 
+const keyOf = (post: Post) => `${post.id}|${post.text}`;
+
 export class Memory {
-  /** `copies` holds the ids of posts with nearly the same text, its own too. */
-  private readonly seen = new Map<string, { text: string; print: bigint; copies: Set<string> }>();
+  /** By id and text, because X can show a post cut short in one place and whole in another. `copies` holds the ids of posts
+   *  with nearly the same text, its own too. */
+  private readonly seen = new Map<string, { id: string; print: bigint; copies: Set<string> }>();
   private readonly flagged = new Map<string, Set<string>>();
 
   /** The post whose page is open. X takes it off the page once you scroll far into the replies. */
@@ -29,31 +32,27 @@ export class Memory {
 
   add(post: Post, focused: boolean): void {
     if (focused) this.opened = post;
-    const before = this.seen.get(post.id);
-    if (before?.text === post.text) return;
-    // "Show more" gives a post new text, so what matched the old text no longer counts.
-    for (const id of before?.copies ?? []) if (id !== post.id) this.seen.get(id)?.copies.delete(post.id);
-    this.seen.delete(post.id);
+    if (this.seen.has(keyOf(post))) return;
     const print = this.engine.fingerprint(post.text);
-    const entry = { text: post.text, print, copies: new Set([post.id]) };
+    const entry = { id: post.id, print, copies: new Set([post.id]) };
     if (print !== 0n) {
-      for (const [id, other] of this.seen) {
+      for (const other of this.seen.values()) {
         if (!this.engine.isCopy(print, other.print)) continue;
-        entry.copies.add(id);
+        entry.copies.add(other.id);
         other.copies.add(post.id);
       }
     }
-    this.seen.set(post.id, entry);
+    this.seen.set(keyOf(post), entry);
   }
 
-  /** Call after each look at the page, with the ids on it. */
-  tidy(onPage: ReadonlySet<string>): void {
-    trim(this.seen, LIMIT, onPage);
-    trim(this.echoes, LIMIT, onPage);
+  /** Call after each look at the page, with the posts on it. */
+  tidy(posts: Post[]): void {
+    trim(this.seen, LIMIT, new Set(posts.map(keyOf)));
+    trim(this.echoes, LIMIT, new Set(posts.map(({ id }) => id)));
   }
 
   isCopied(post: Post): boolean {
-    return (this.seen.get(post.id)?.copies.size ?? 0) >= COPIES;
+    return (this.seen.get(keyOf(post))?.copies.size ?? 0) >= COPIES;
   }
 
   /** Whether this reply mostly says the opened post again. */

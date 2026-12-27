@@ -79,4 +79,7 @@ await writeFile(join(out, "updates.xml"), `<?xml version="1.0" encoding="UTF-8"?
 </gupdate>
 `);
 await copyFile("tools/install.sh", join(out, "install.sh"));
+// The installer checks these, so that half a download never replaces a working copy.
+const sum = async (file) => `${createHash("sha256").update(await readFile(join(out, file))).digest("hex")}  ${file}\n`;
+await writeFile(join(out, "SHA256SUMS"), await sum("dross.crx") + await sum(`${id}.json`));
 console.log(`Packed Dross ${version} as ${id} in ${out}`);

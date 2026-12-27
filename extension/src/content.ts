@@ -3,7 +3,9 @@ import { CONTEXT, Engine, type Result } from "./engine";
 import { Memory, trim } from "./memory";
 import { createNote, type Action } from "./note";
 import { ATTRIBUTES, contentOf, focusedId, isOpened, matters, ownHandle, POST, readPost, surface, type Post } from "./page";
-import { change, onStorageChange, readExamples, readSettings, type Change, type Example, type Settings } from "./settings";
+import {
+  change, DEFAULTS, onStorageChange, readExamples, readSettings, type Change, type Example, type Settings,
+} from "./settings";
 
 /** page.css hides what carries this. */
 const HIDDEN = "data-dross-hidden";
@@ -52,6 +54,10 @@ export interface Report {
 
 class Dross {
   private readonly memory: Memory;
+  /** Off until they are read. */
+  private settings: Settings = { ...DEFAULTS, mode: "off" };
+  private examples: Record<string, Example> = {};
+  private reads = 0;
   private readonly drawn = new Map<Element, Drawn>();
   /** Posts the person chose to see. */
   private readonly shown = new Set<string>();
@@ -62,6 +68,8 @@ class Dross {
   /** Texts to ask about, one at a time, so that a long page in one tab doesn't hold up another. */
   private readonly questions = new Set<string>();
   private asking = false;
+  /** The text the model is reading now. */
+  private asked: string | undefined;
   private readonly read = new Set<string>();
   private readonly labelled = new Set<string>();
   /** Newest last. Folded posts are here too. */
@@ -73,27 +81,22 @@ class Dross {
   private stopped = false;
   private check: ReturnType<typeof setInterval> | undefined;
 
-  constructor(
-    private readonly engine: Engine,
-    private settings: Settings,
-    private examples: Record<string, Example>,
-  ) {
+  constructor(private readonly engine: Engine) {
     this.memory = new Memory(engine);
   }
 
   start(): void {
     document.dispatchEvent(new Event(LEAVE));
     document.addEventListener(LEAVE, () => this.stop(), { once: true });
+    // Firefox stops an older copy before it can tidy up, and its marks would hide posts that nothing can show again.
+    for (const note of document.querySelectorAll("dross-note")) note.remove();
+    for (const hidden of document.querySelectorAll(`[${HIDDEN}]`)) hidden.removeAttribute(HIDDEN);
     this.observer.observe(document.documentElement, {
       childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ATTRIBUTES,
     });
-    onStorageChange(() => {
-      Promise.all([readSettings(), readExamples()]).then(([settings, examples]) => {
-        this.settings = settings;
-        this.examples = examples;
-        this.scanSoon();
-      }).catch((error) => this.fail(error));
-    });
+    // Listen first, so that no change falls between reading and listening.
+    onStorageChange(() => void this.readAll());
+    void this.readAll();
     chrome.runtime.onMessage.addListener((message, _sender, reply) => {
       if (this.stopped) return;
       if (message.show) this.show(message.show);
@@ -101,7 +104,18 @@ class Dross {
     });
     // Chrome doesn't tell a page that an extension was removed, and a page nobody touches never changes.
     this.check = setInterval(() => { if (!isInstalled()) this.stop(); }, CHECK);
-    this.scanSoon();
+  }
+
+  private async readAll(): Promise<void> {
+    const read = ++this.reads;
+    try {
+      const [settings, examples] = await Promise.all([readSettings(), readExamples()]);
+      if (read !== this.reads) return;
+      [this.settings, this.examples] = [settings, examples];
+      this.scanSoon();
+    } catch (error) {
+      this.fail(error);
+    }
   }
 
   /** Without Dross the page works as X made it, so when something breaks, nothing may stay hidden. */
@@ -136,13 +150,15 @@ class Dross {
   }
 
   private scan(): void {
-    for (const [article] of this.drawn) if (!article.isConnected) this.undraw(article);
     const place = surface();
     const view: View = {
       active: this.settings.mode !== "off" && this.settings.surfaces[place],
       replies: place === "replies", focused: focusedId(), own: ownHandle(),
     };
     const posts = [...document.querySelectorAll(POST)].map((article) => ({ article, post: readPost(article) }));
+    // X takes articles away, and also turns them into something else.
+    const articles = new Set(posts.map(({ article }) => article));
+    for (const [article] of this.drawn) if (!articles.has(article)) this.undraw(article);
     // Record every post first, so that all copies in a thread are judged alike.
     if (view.active) for (const { post } of posts) if (post) this.memory.add(post, post.id === view.focused);
 
@@ -157,10 +173,18 @@ class Dross {
     for (const outcome of outcomes.values()) this.count(outcome);
 
     const ids = new Set(outcomes.keys());
-    this.memory.tidy(ids);
+    const readable = posts.flatMap(({ post }) => post ?? []);
+    this.memory.tidy(readable);
     trim(this.scores, SCORES, ids);
     trim(this.removed, REMOVED, ids);
-    trim(this.learned, SCORES, new Set([...this.questions, ...posts.map(({ post }) => post?.text ?? "")]));
+    const texts = new Set(view.active ? readable.map(({ text }) => text) : []);
+    // Posts that left the page would hold up the ones on it.
+    for (const text of this.questions) {
+      if (texts.has(text) || text === this.asked) continue;
+      this.questions.delete(text);
+      this.learned.delete(text);
+    }
+    trim(this.learned, SCORES, texts);
   }
 
   private judge(article: Element, post: Post | undefined, view: View): Outcome | undefined {
@@ -225,6 +249,7 @@ class Dross {
     this.asking = true;
     for (const text of this.questions) {
       if (this.stopped) break;
+      this.asked = text;
       let late = false;
       const patience = new Promise<null>((done) => setTimeout(() => { late = true; done(null); }, PATIENCE));
       const answer: number | null = await Promise.race([chrome.runtime.sendMessage({ judge: text }), patience]).catch(() => null);
@@ -235,6 +260,7 @@ class Dross {
       }
       this.scanSoon();
     }
+    this.asked = undefined;
     this.asking = false;
   }
 
@@ -306,5 +332,4 @@ function isInstalled(): boolean {
   return chrome.runtime?.id !== undefined;
 }
 
-const [engine, settings, examples] = await Promise.all([Engine.load(), readSettings(), readExamples()]);
-new Dross(engine, settings, examples).start();
+new Dross(await Engine.load()).start();

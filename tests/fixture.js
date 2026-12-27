@@ -19,11 +19,11 @@ function body(text) {
 }
 
 function article({ id, author, text, quote, replies = "3", likes = "41" }) {
-  const time = make("a", { href: `/${author}/status/${id}` }, make("time", { datetime: "2026-12-26" }, "1h"));
+  const time = make("a", { role: "link", href: `/${author}/status/${id}` }, make("time", { datetime: "2026-12-26" }, "1h"));
   const node = make("article", { "data-testid": "tweet", role: "article", tabindex: "0" },
     make("div", { "data-testid": "User-Name" }, make("a", { href: `/${author}` }, `@${author}`), time));
   if (text) node.append(body(text));
-  if (quote) node.append(make("div", { role: "link", tabindex: "0" }, body(quote)));
+  if (quote) node.append(make("div", { role: "link", tabindex: "0" }, make("a", { role: "link", href: "/quoted/status/999" }, make("time", {}, "2h")), body(quote)));
   node.append(make("div", { role: "group" }, make("button", { "data-testid": "reply" }, replies), make("button", { "data-testid": "like" }, likes)));
   return node;
 }
@@ -89,3 +89,15 @@ fixture.press = (index, name) => {
   const root = fixture.articles()[index].previousElementSibling.shadowRoot;
   [...root.querySelectorAll("button")].find((b) => (b.textContent || b.ariaLabel) === name).click();
 };
+
+/** Leaves the page as an older Dross would that was stopped before it could tidy up. */
+fixture.leaveBehind = (page) => { sessionStorage.leftover = JSON.stringify({ page, newer: fixture.newer }); location.reload(); };
+if (sessionStorage.leftover) {
+  const { page, newer } = JSON.parse(sessionStorage.leftover);
+  sessionStorage.removeItem("leftover");
+  fixture.newer = newer;
+  fixture.show(page);
+  const [first] = fixture.articles();
+  first.setAttribute("data-dross-hidden", "");
+  first.before(make("dross-note"));
+}

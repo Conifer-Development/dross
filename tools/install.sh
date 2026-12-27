@@ -32,7 +32,7 @@ fi
 
 # Look at everything first, so that a broken download leaves an installed copy as it was.
 set -- "$here"/*.json
-if [ ! -s "$here/dross.crx" ] || [ $# != 1 ] || ! grep -qF "\"$files/dross.crx\"" "$1"; then
+if [ $# != 1 ] || ! (cd "$here" && sha256sum --check --status --strict SHA256SUMS) 2>/dev/null; then
   echo "This folder is not a complete Dross package. Unpack the download again, or run 'npm run pack' and then dist/linux/install.sh." >&2
   exit 1
 fi
@@ -44,14 +44,16 @@ if [ -x /opt/google/chrome/chrome ] || has google-chrome-stable; then found="$fo
 if has chromium || has chromium-browser || [ -x /usr/lib/chromium/chromium ]; then found="$found Chromium"; fi
 [ -n "$found" ] || { echo "Found neither Google Chrome nor Chromium." >&2; exit 1; }
 
+folder_of() { case $1 in Google-Chrome) echo "$chrome" ;; *) echo "$chromium" ;; esac; }
+
+# Everything is written beside its place first. Only moves are left after that, so a full disk can't break an installed copy.
 install -d -m 755 "$files"
-# A new file under the final name in one step, so the browser never reads half of one.
 install -m 644 "$here/dross.crx" "$files/dross.crx.new"
+for browser in $found; do
+  install -d -m 755 "$(folder_of "$browser")"
+  install -m 644 "$listing" "$(folder_of "$browser")/dross.new"
+done
 mv -f "$files/dross.crx.new" "$files/dross.crx"
 clear_out
-for browser in $found; do
-  case $browser in Google-Chrome) folder=$chrome ;; *) folder=$chromium ;; esac
-  install -d -m 755 "$folder"
-  install -m 644 "$listing" "$folder/"
-done
+for browser in $found; do mv -f "$(folder_of "$browser")/dross.new" "$(folder_of "$browser")/${listing##*/}"; done
 echo "Dross is ready for:$found. Restart the browser to start it."

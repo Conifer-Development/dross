@@ -39,7 +39,8 @@ export async function readSettings(): Promise<Settings> {
 
 /** One thing to change. The rest stays as it is, whatever another tab does at the same time. */
 export type Change =
-  | { set: Partial<Omit<Settings, "allowed">> }
+  | { set: Partial<Omit<Settings, "allowed" | "surfaces">> }
+  | { surface: Surface; on: boolean }
   | { allow: string }
   | { disallow: string }
   | { example: Example }
@@ -60,6 +61,7 @@ export async function applyChange(what: Change): Promise<void> {
   const before = await readSettings();
   const others = (handle: string) => before.allowed.filter((other) => other !== handle);
   const update: Partial<Settings> = "set" in what ? what.set
+    : "surface" in what ? { surfaces: { ...before.surfaces, [what.surface]: what.on } }
     : "allow" in what ? { allowed: [...others(what.allow), what.allow] } : { allowed: others(what.disallow) };
   await chrome.storage.local.set({ preferences: { ...before, ...update } });
 }

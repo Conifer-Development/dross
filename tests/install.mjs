@@ -5,7 +5,7 @@
 // under Chrome's name, and the two read different folders. Run `npm run build` and `npm run pack` first.
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { mkdtemp, readFile, readdir, stat, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright";
@@ -19,8 +19,8 @@ const posts = [{ id: "1", author: "guru", text: SLOP }, { id: "2", author: "ana"
 const command = process.env.BROWSER ?? "google-chrome-stable";
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 const install = (...args) => execFileSync("sudo", ["sh", "dist/linux/install.sh", ...args], { encoding: "utf8" });
-/** What the installer left in the system folders. */
-const registered = () => execFileSync("sh", ["-c", "grep -lF /usr/share/dross /usr/share/google-chrome/extensions/*.json /usr/share/chromium/extensions/*.json 2>/dev/null; ls -d /usr/share/dross 2>/dev/null || true"], { encoding: "utf8" });
+/** What the installer put in the system folders, with the sum of each file. */
+const placed = () => execFileSync("sh", ["-c", "grep -lF /usr/share/dross /usr/share/google-chrome/extensions/* /usr/share/chromium/extensions/* 2>/dev/null | xargs -r sha256sum; find /usr/share/dross -type f -exec sha256sum {} + 2>/dev/null || true"], { encoding: "utf8" });
 const id = (await readdir("dist/linux")).find((f) => f.endsWith(".json")).replace(".json", "");
 const server = await serve();
 const releases = await serveReleases();
@@ -34,7 +34,12 @@ async function start(expected, before) {
   const child = spawn(command, [`--user-data-dir=${profile}`, "--remote-debugging-port=9333", "--no-first-run", "--no-sandbox",
     "--ignore-certificate-errors", `--host-resolver-rules=MAP x.com 127.0.0.1:${server.port}`, "https://x.com/home"], { stdio: "ignore" });
   let browser;
-  for (let i = 0; !browser && i < 40; i++) { await wait(250); browser = await chromium.connectOverCDP("http://127.0.0.1:9333").catch(() => undefined); }
+  // A first start can be slow on a shared machine.
+  for (let i = 0; !browser && i < 160; i++) { await wait(250); browser = await chromium.connectOverCDP("http://127.0.0.1:9333").catch(() => undefined); }
+  if (!browser) {
+    child.kill();
+    throw new Error(`${command} didn't start within 40 seconds`);
+  }
   try {
     const context = browser.contexts()[0];
     let page;
@@ -120,13 +125,17 @@ try {
   await start(version);
   console.log(`Install: Dross ${version} runs with no clicks, in a tab that was already open`);
 
-  // A download that broke off must not take the working copy with it.
-  const broken = await mkdtemp(join(tmpdir(), "dross-broken-"));
-  execFileSync("cp", ["dist/linux/install.sh", "dist/linux/dross.crx", broken]);
-  assert.throws(() => execFileSync("sudo", ["sh", join(broken, "install.sh")], { stdio: "pipe" }), /not a complete Dross package/);
-  assert.ok((await stat("/usr/share/dross/dross.crx")).size > 1e6);
-  assert.notEqual(registered(), "");
-  console.log("Broken package: refused, and the installed copy stayed");
+  // A download that broke off must not touch the working copy.
+  const before = placed();
+  assert.equal(before.trim().split("\n").length, before.includes("/usr/share/chromium/") && before.includes("/usr/share/google-chrome/") ? 3 : 2);
+  for (const damage of ["rm *.json", "truncate -s 1000000 dross.crx", "sed -i s/external_crx/external/ *.json"]) {
+    const broken = await mkdtemp(join(tmpdir(), "dross-broken-"));
+    execFileSync("cp", ["-r", "dist/linux/.", broken]);
+    execFileSync("sh", ["-c", damage], { cwd: broken });
+    assert.throws(() => execFileSync("sudo", ["sh", join(broken, "install.sh")], { stdio: "pipe" }), /not a complete Dross package/, damage);
+    assert.equal(placed(), before, damage);
+  }
+  console.log("Broken packages: refused, and the installed copy stayed as it was");
 
   // The same build with a higher version number stands in for the next release. The system folders keep the old one.
   const next = `${version}.1`;
@@ -138,7 +147,7 @@ try {
 
   console.log(install("--remove").trim());
   await start(null);
-  assert.equal(registered(), "");
+  assert.equal(placed(), "");
   console.log("Remove: Dross is gone from the browser and from the system folders");
 } finally {
   install("--remove");
