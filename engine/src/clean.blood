@@ -11,6 +11,10 @@ pub struct Clean {
     hidden: u64
     /// Lines that start with an emoji, arrow or bullet.
     marked_lines: u64
+    /// Words of four or more letters written in capitals, apart from hashtags.
+    shouted: u64
+    /// Siren emoji.
+    sirens: u64
 }
 
 priv const SPACE: u32 = 0x20
@@ -21,6 +25,10 @@ pub fn clean(s: str) -> Clean {
     let styled: u64 = 0
     let hidden: u64 = 0
     let marked: u64 = 0
+    let shouted: u64 = 0
+    let sirens: u64 = 0
+    let capitals: u64 = 0
+    let in_tag = false
     let line_start = true
     let pending: u64 = 0
     for c in s.chars() {
@@ -28,6 +36,16 @@ pub fn clean(s: str) -> Clean {
             pending += 1
             continue
         }
+        if c >= 0x41 && c <= 0x5a {
+            capitals += 1
+        } else {
+            // A small letter or digit makes this an ordinary word such as "GPUs".
+            let word_ended = !is_ascii_letter(c) && !(c >= 0x30 && c <= 0x39)
+            if capitals >= 4 && word_ended && !in_tag { shouted += 1 }
+            if word_ended { in_tag = c == 0x23 }
+            capitals = 0
+        }
+        if c == 0x1f6a8 { sirens += 1 }
         let plain = fold(c)
         if plain != c && c >= 0x1d400 { styled += 1 }
         if pending > 0 {
@@ -48,7 +66,8 @@ pub fn clean(s: str) -> Clean {
             push(mut out, plain)
         }
     }
-    Clean { text: out, styled, hidden, marked_lines: marked }
+    if capitals >= 4 && !in_tag { shouted += 1 }
+    Clean { text: out, styled, hidden, marked_lines: marked, shouted, sirens }
 }
 
 /// Ends the current word or line. A line break replaces a space before it.

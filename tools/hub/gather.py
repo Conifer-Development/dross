@@ -1,0 +1,35 @@
+"""Gather what the Hugging Face page holds: python tools/hub/gather.py <folder with model.safetensors and config.json> <owner/name> <out>
+
+The files come from tools/train/browser.py, which leaves them on the Modal volume under m/g12. Upload the result with
+`hf upload <owner/name> <out>`.
+"""
+
+import json
+import shutil
+import struct
+import sys
+from pathlib import Path
+
+root = Path(__file__).parents[2]
+trained, name, out = Path(sys.argv[1]), sys.argv[2], Path(sys.argv[3])
+out.mkdir(parents=True)
+
+binary = (root / "extension/model.bin").read_bytes()
+known, layers, _, size = struct.unpack("<4I", binary[:16])
+pieces = binary[16 : 16 + size].decode()
+config = json.loads((trained / "config.json").read_text())
+if (len(pieces.split("\n")), config["vocab_size"], config["num_hidden_layers"]) != (known, known, layers):
+    sys.exit("The trained folder is not the model in extension/model.bin")
+config |= {"id2label": {"0": "slop"}, "label2id": {"slop": 0}, "bos_token_id": 2, "eos_token_id": 3}
+
+(out / "vocab.txt").write_text(pieces, encoding="utf-8")
+(out / "config.json").write_text(json.dumps(config, indent=2) + "\n")
+(out / "README.md").write_text((root / "tools/hub/README.md").read_text().replace("REPO", name))
+shutil.copy(trained / "model.safetensors", out)
+for file in ("extension/model.bin", "tools/hub/dross.py", "tools/train/pieces.py", "LICENSE"):
+    shutil.copy(root / file, out)
+notice = (root / "NOTICE").read_text()
+(out / "NOTICE").write_text(
+    notice[notice.index("extension/model.bin was trained") :].replace("extension/model.bin", "This model", 1)
+)
+print(f"{name} is ready in {out}")

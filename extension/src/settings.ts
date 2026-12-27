@@ -1,6 +1,7 @@
 // Settings and saved examples, kept in the browser's local extension storage.
 
-export type Mode = "off" | "label" | "filter";
+/** What happens to clear cases. `remove` takes them off the page and `fold` leaves one line. */
+export type Mode = "remove" | "fold" | "label" | "off";
 export type Surface = "forYou" | "following" | "replies" | "search" | "elsewhere";
 
 export interface Settings {
@@ -15,7 +16,7 @@ export interface Settings {
 }
 
 export const DEFAULTS: Settings = {
-  mode: "label",
+  mode: "remove",
   level: 1,
   surfaces: { forYou: true, following: false, replies: true, search: true, elsewhere: false },
   allowed: [],
@@ -31,13 +32,36 @@ export interface Example {
 }
 
 export async function readSettings(): Promise<Settings> {
-  const { settings } = await chrome.storage.local.get("settings");
-  const saved = (settings ?? {}) as Partial<Settings>;
+  const { preferences } = await chrome.storage.local.get("preferences");
+  const saved = (preferences ?? {}) as Partial<Settings>;
   return { ...DEFAULTS, ...saved, surfaces: { ...DEFAULTS.surfaces, ...saved.surfaces } };
 }
 
-export async function changeSettings(change: Partial<Settings>): Promise<void> {
-  await chrome.storage.local.set({ settings: { ...(await readSettings()), ...change } });
+/** One thing to change. The rest stays as it is, whatever another tab does at the same time. */
+export type Change =
+  | { set: Partial<Omit<Settings, "allowed">> }
+  | { allow: string }
+  | { disallow: string }
+  | { example: Example }
+  | { clearExamples: true };
+
+/** Asks the background page, which makes one change at a time. Fails when it wasn't saved. */
+export async function change(what: Change): Promise<void> {
+  const answer: { error?: string } | undefined = await chrome.runtime.sendMessage({ change: what });
+  if (!answer || answer.error) throw new Error(`Dross couldn't save: ${answer?.error ?? "no answer"}`);
+}
+
+/** Only the background page calls this. */
+export async function applyChange(what: Change): Promise<void> {
+  if ("clearExamples" in what) return chrome.storage.local.remove("examples");
+  if ("example" in what) {
+    return chrome.storage.local.set({ examples: { ...(await readExamples()), [what.example.id]: what.example } });
+  }
+  const before = await readSettings();
+  const others = (handle: string) => before.allowed.filter((other) => other !== handle);
+  const update: Partial<Settings> = "set" in what ? what.set
+    : "allow" in what ? { allowed: [...others(what.allow), what.allow] } : { allowed: others(what.disallow) };
+  await chrome.storage.local.set({ preferences: { ...before, ...update } });
 }
 
 export async function readExamples(): Promise<Record<string, Example>> {
@@ -45,12 +69,8 @@ export async function readExamples(): Promise<Record<string, Example>> {
   return (examples ?? {}) as Record<string, Example>;
 }
 
-export async function saveExample(example: Example): Promise<void> {
-  await chrome.storage.local.set({ examples: { ...(await readExamples()), [example.id]: example } });
-}
-
 export function onStorageChange(run: () => void): void {
   chrome.storage.onChanged.addListener((changes, area) => {
-    if (area === "local" && (changes.settings || changes.examples)) run();
+    if (area === "local" && (changes.preferences || changes.examples)) run();
   });
 }
