@@ -79,11 +79,7 @@ async function drawReport(): Promise<void> {
 
 for (const input of inputs('[name="mode"]')) input.addEventListener("change", () => save({ set: { mode: input.value as Mode } }));
 for (const input of inputs('[name="level"]')) input.addEventListener("change", () => save({ set: { level: Number(input.value) } }));
-for (const input of places) {
-  input.addEventListener("change", () => {
-    save({ set: { surfaces: Object.fromEntries(places.map((p) => [p.name, p.checked])) as Settings["surfaces"] } });
-  });
-}
+for (const input of places) input.addEventListener("change", () => save({ surface: input.name as Surface, on: input.checked }));
 byId<HTMLInputElement>("collecting").addEventListener("change", (event) => {
   save({ set: { collecting: (event.target as HTMLInputElement).checked } });
 });

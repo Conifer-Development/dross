@@ -9,6 +9,7 @@
 - **Works on X's new website too.** X is moving people to it country by country, and older versions of Dross do nothing there.
 - **Every hidden post can come back.** The popup lists all of them, however many there are. Dross also puts the page back by itself
   if something in it breaks, or when you remove it.
+- **A broken download can't damage an installed copy.** The Linux installer checks every file first.
 - **Settings no longer overwrite each other** when you change them in two tabs at once.
 - **Still weak on technology posts.** About 1 in 12 fine ones gets marked, mostly folded into a line you can open.
 

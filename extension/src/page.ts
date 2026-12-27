@@ -10,6 +10,8 @@ export const POST = 'article[data-testid="tweet"], [data-navigation-stop]:not([d
 const TEXT = '[data-testid="tweetText"], [id$="-text"], [data-navigation-stop]:not([role="article"]) div[lang]';
 const REPLIES = '[data-testid="reply"], [data-engagement-action="reply"]';
 const LIKES = '[data-testid="like"], [data-testid="unlike"], [data-engagement-action="like"], [data-engagement-action="unlike"]';
+/** Everything in a post whose words or numbers Dross uses. */
+const READ = `${TEXT}, ${REPLIES}, ${LIKES}`;
 
 export interface Post {
   id: string;
@@ -22,9 +24,7 @@ export interface Post {
 
 /** `undefined` when any part is missing. A post Dross can't read is a post it leaves alone. */
 export function readPost(article: Element): Post | undefined {
-  const time = article.querySelector('a[href*="/status/"] time');
-  const link = article.getAttribute("data-href") ?? time?.closest("a")?.getAttribute("href") ?? focusedLink(article);
-  const match = link?.match(/^\/([A-Za-z0-9_]+)\/status\/(\d+)/);
+  const match = addressOf(article)?.match(/^\/([A-Za-z0-9_]+)\/status\/(\d+)/);
   const body = article.querySelector(TEXT);
   if (!match || !body || isQuoted(body, article)) return undefined;
   const text = readText(body).trim();
@@ -48,13 +48,15 @@ function readCount(button: Element | null): number | undefined {
 }
 
 /** X puts a quoted post in a clickable box inside the article, or in an article of its own inside it. */
-function isQuoted(body: Element, article: Element): boolean {
-  const box = body.closest('[role="link"], article article');
+function isQuoted(part: Element, article: Element): boolean {
+  const box = part.closest('div[role="link"], article article');
   return box !== null && article.contains(box);
 }
 
-function focusedLink(article: Element): string | null {
-  return article.querySelector('a[href*="/status/"]')?.getAttribute("href") ?? null;
+/** The post's own address. A quoted post has one too, which would name the wrong author. */
+function addressOf(article: Element): string | null | undefined {
+  const links = [...article.querySelectorAll('a[href*="/status/"]')].filter((link) => !isQuoted(link, article));
+  return article.getAttribute("data-href") ?? (links.find((link) => link.querySelector("time")) ?? links[0])?.getAttribute("href");
 }
 
 /** X draws emoji as images, with the emoji in `alt`. */
@@ -82,18 +84,21 @@ export function isOpened(post: Post): boolean {
 
 /** What to hide to take a post off the page. X's older site measures a box around each post, so that box stays, empty. */
 export function contentOf(article: Element): Element {
-  return article.closest('[data-testid="cellInnerDiv"]')?.firstElementChild ?? article;
+  const cell = article.closest('[data-testid="cellInnerDiv"]');
+  return [...cell?.children ?? []].find((child) => child.contains(article)) ?? article;
 }
 
-/** The attributes that can change which post an article shows, what it says, or which tab is open. */
-export const ATTRIBUTES = ["aria-selected", "href", "data-href", "alt"];
+/** The attributes that can change which post an article shows, whether it is one, what it says, or which tab is open. */
+export const ATTRIBUTES = ["aria-selected", "data-testid", "data-navigation-stop", "data-href", "href", "alt"];
 
-/** Whether a change to the page can matter. Players, timers and counters change all the time, and so do our notes. */
+/** Whether a change to the page can matter. Players and timers change all the time, and so do our notes. */
 export function matters(change: MutationRecord): boolean {
-  if (change.type === "attributes") return change.attributeName === "aria-selected" || (change.target as Element).closest(POST) !== null;
-  if (change.type === "characterData") return change.target.parentElement?.closest(TEXT) != null;
+  if (change.type === "attributes") {
+    return !["href", "alt"].includes(change.attributeName!) || (change.target as Element).closest(POST) !== null;
+  }
+  if (change.type === "characterData") return change.target.parentElement?.closest(READ) != null;
   return [...change.addedNodes, ...change.removedNodes].some((node) => node instanceof Element && node.localName !== "dross-note")
-    || (change.target as Element).closest?.(TEXT) != null;
+    || (change.target as Element).closest?.(READ) != null;
 }
 
 export function surface(): Surface {
