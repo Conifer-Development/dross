@@ -103,12 +103,13 @@ The two share almost no markup. Dross reads both.
 
 `npm test` passes in Chromium 161, Firefox 162, and Chrome 116 and 151, on a page built like the older site and one built like
 the newer, under a stricter security policy than X's. Before Chrome 159, the engine for the signals only starts on pages that
-allow WebAssembly. X's policy allowed it on 26 December 2026. If X stops, Dross does nothing in those versions.
+allow WebAssembly. Both of X's sites allowed it on 27 December 2026. If X stops, Dross does nothing in those versions.
 
 **On X itself,** signed out, on 27 December 2026: Dross read every text post that loaded on three profiles and one post page,
-marked some and folded one, in light and dark, with no errors. Signed out, X shows five posts or fewer on each page.
+labelled, folded and removed some on Strict, in light and dark, with no errors. Signed out,
+X shows five posts or fewer on each page.
 
-The Linux installer was tested in Google Chrome 159: install, update and removal, each from a normal start with no clicks.
+The Linux installer was tested in Google Chrome 158 and 159: install, update and removal, each from a normal start with no clicks.
 Chrome fetched a newer version by itself from a stand-in for the releases page and used it from the next start. A package with a
 file missing is refused, and the installed copy stays.
 

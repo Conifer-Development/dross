@@ -18,8 +18,9 @@ export async function serve() {
   const server = createServer({ key, cert }, async (request, response) => {
     const file = files[request.url] ? request.url : "/fixture.html";
     // Tighter than X's own policy, so passing here means X's policy is fine too. Chrome before 159 starts the engine only on
-    // pages that allow WebAssembly. X allowed it on 26 Dec 2026, so tests of an older build named by CHROMIUM allow it too.
-    const scripts = process.env.CHROMIUM ? "'self' 'wasm-unsafe-eval'" : "'self'";
+    // pages that allow WebAssembly. Both of X's sites allowed it on 27 Dec 2026, so those versions get a page that does.
+    const chrome = Number(request.headers["user-agent"]?.match(/Chrome\/(\d+)/)?.[1] ?? 159);
+    const scripts = chrome < 159 ? "'self' 'wasm-unsafe-eval'" : "'self'";
     response.setHeader("content-security-policy", `default-src 'self'; script-src ${scripts}; style-src 'self'`);
     response.setHeader("content-type", files[file] ?? "text/html");
     response.end(await readFile(`tests${file}`));
