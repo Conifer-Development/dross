@@ -5,9 +5,13 @@ An open source browser extension that labels or filters slop and spam on X. Read
 
 - `engine/`: the scorer, in Blood. The order of signals in `score.blood` must match `SIGNALS` in `extension/src/engine.ts`
   and `tools/engine.mjs`.
-- `extension/`: the page script and popup, in TypeScript. Only `page.ts` knows X's markup.
-- `tests/`: installs Dross in Chromium and Firefox on a page built like X. Its posts are made up.
-- `tools/`: build and measuring scripts. After changing phrases or points, rerun `tools/measure.mjs` and update the table.
+- `extension/`: the page script and popup, in TypeScript. Only `page.ts` knows X's markup, for X's older and newer site.
+- `tests/`: installs Dross in Chromium and Firefox on a page built like each of X's sites. Its posts are made up.
+- `extension/src/model.ts`: the learned model and how it decides together with the signals. Scripts import this same file.
+- `tools/`: build, packing, release, training and measuring scripts. After changing phrases, points, features or the model,
+  rerun `tools/measure.mjs` and update the table. A new `extension/model.bin` needs a new `tests/network.json`
+  from the same export, and new cut-offs in `model.ts`.
+- `tools/hub/`: the model's Hugging Face page. `gather.py` puts the upload together. Keep its numbers equal to the model alone.
 
 ## Rules
 
@@ -18,6 +22,16 @@ An open source browser extension that labels or filters slop and spam on X. Read
 - Only claim accuracy you measured on X posts. Give the share of good posts wrongly hidden and the post length.
 - Never commit posts collected from X without the author's consent.
 - Check a pattern list's license before copying from it.
+- Choose cut-offs on posts the model did not learn from. Report those numbers, and say who judged the posts.
+
+## Releases
+
+- `main` only takes changes that pass `.github/workflows/check.yml`: engine, types, build, posts, both browsers, and a real
+  install, update and removal in Google Chrome. Never skip or loosen a check to get a change in.
+- A release reaches every installed copy by itself, so follow [docs/RELEASING.md](docs/RELEASING.md) and write the
+  `CHANGELOG.md` entry for the people who use Dross.
+- Pin GitHub Actions to a full commit. Give each job only the permissions it needs.
+- The signing key is never in this repo, a log or a sandbox. An update must carry the id in `tools/release.mjs`.
 
 ## Blood
 
@@ -35,4 +49,6 @@ Run builds, tests and browsers in a Boat sandbox, not on this computer. Docs: ht
 - Copy: `boat push "$id" .`
 - Run: `boat exec "$id" --cwd <folder> --timeout 100 "<command>"` (the default timeout is 30 s)
 - Check: `npm ci`, `npm run engine`, `npm run types`, `npm run build`, then `FIREFOX=<path> npm test`
+- Installer: `npm run pack`, then `DROSS_SYSTEM_TEST=1 xvfb-run npm run test:install`, only in a sandbox. Install Google's own
+  Chrome package first: Boat's "Google Chrome" is a Chromium build that reads Chromium's folder.
 - When done: `boat stop "$id"` or `boat delete "$id" --yes`

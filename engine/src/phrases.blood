@@ -26,6 +26,11 @@ here's the thing
 here's the deal
 here's the kicker
 here's the truth
+here's the problem
+here's the part
+here's the catch
+here's where it gets
+this is where it gets
 the hard truth
 the uncomfortable truth
 the harsh truth
@@ -51,11 +56,18 @@ no one is talking about
 what nobody tells you
 what no one tells you
 most people miss
+most people get wrong
+most people have no idea
 most people don't realize
 the best part?
 the result?
 the catch?
 the lesson?
+the problem?
+the takeaway?
+the scary part?
+the crazy part?
+the wild part?
 and honestly?
 no fluff
 hits different
@@ -79,13 +91,34 @@ this is just the beginning
 we're still early
 wake up call
 wake-up call
-agree?
-thoughts?
-agree or disagree
-am i wrong?
-who else
-let me know in the comments
 wait for it
+"""
+
+/// What a listicle counts.
+priv const LISTED: str = """
+ways
+things
+tools
+repos
+prompts
+lessons
+tips
+tricks
+hacks
+habits
+rules
+steps
+secrets
+mistakes
+signs
+reasons
+skills
+books
+websites
+apps
+plugins
+extensions
+ideas
 """
 
 /// Checked only in the first 140 characters.
@@ -119,21 +152,20 @@ most people use
 nobody is talking about
 no one is talking about
 nobody talks about
-* are cooked
-* is cooked
-* just killed
-* is dead.
-rip *
-breaking: * just
-holy sh*t
-this is insane
-this is wild
-mind blown
 what if i told you
 picture this
 a thread
 imagine this:
 the wealthy don't
+steal this
+steal my
+full playbook
+full breakdown
+the exact *
+trick to *
+i replaced my *
+just dropped *
+just changed *
 rich people don't
 """
 
@@ -148,6 +180,8 @@ it isn't * it's
 that's not * that's
 not because * but because
 not just * but
+isn't just another
+not just another
 the question isn't *
 the problem isn't *
 don't * . do *
@@ -237,6 +271,13 @@ like this if
 tag someone who
 tag a friend
 tag 3 friends
+drop your url
+drop your link
+drop your links
+drop your startup
+drop your project
+drop your product
+drop your website
 bookmark this
 save this post
 save this for later
@@ -262,6 +303,22 @@ before they delete
 you won't believe
 watch till the end
 watch until the end
+comment below
+reply below
+reply with your
+reply with the word
+comment the word
+must be following
+must follow
+i'll dm you
+i'll send you the
+dm you the
+like + comment
+rt + comment
+retweet + comment
+tell me without telling me
+what's stopping you
+ratio this
 """
 
 priv const TRADING: str = """
@@ -311,7 +368,6 @@ passive income
 financial freedom
 guaranteed profit
 guaranteed returns
-guaranteed returns
 make money online
 make * a day
 make * per day
@@ -332,4 +388,216 @@ limited spots
 spots left
 spots are limited
 onlyfans
+giving away
+grab your spot
+grab your spots
+to one person who
+drop your wallet
+airdrop
+send * sol
+printing money
+quit my job
+"""
+
+/// Selling, in the words of an advert. People who are paid to post rarely say so, but they still ask for the click.
+priv const PROMO: str = """
+use code
+use my code
+promo code
+discount code
+% off
+try it free
+try it for free
+try it here
+try it out here
+try it now
+free trial
+sign up here
+sign up for free
+sign up now
+join the waitlist
+join our waitlist
+get early access
+link below
+link in replies
+link in the replies
+link in the first comment
+get started for free
+start for free
+no credit card
+download it here
+get yours
+before price increases
+before the price goes up
+price goes up
+lifetime deal
+limited time
+book a call
+book a demo
+check it out here
+full guide here
+partnered with
+this tool is
+this app is
+the tool i use
+thank me later
+"""
+
+/// Loud claims, anywhere in the post.
+priv const HYPED: str = """
+breaking:
+just killed
+are cooked
+is cooked
+is dead.
+is officially dead
+is over.
+it's over for
+game over for
+rip *
+holy sh
+holy moly
+this is insane
+this is wild
+this is crazy
+this is huge
+mind blown
+mind-blowing
+goes hard
+goes crazy
+is a cheat code
+like a cheat code
+feels illegal
+feels like magic
+you need to see this
+nobody is ready
+no one is ready
+changed forever
+never be the same
+just broke the internet
+going viral
+insanely good
+100x engineer
+10x your
+in seconds
+in minutes, not
+"""
+
+/// What generated replies say, at any length.
+priv const FILLER: str = """
+this highlights the importance
+this really highlights
+highlights the importance of
+underscores the importance
+a powerful reminder
+a great reminder
+such an important
+such a powerful
+what stands out
+what's really interesting
+what really stands out
+what strikes me
+so inspiring
+truly inspiring
+boundary-breaking
+this perfectly captures
+you've captured
+you nailed it
+nailed it with
+couldn't have said it better
+the real question is
+curious to hear
+curious how you
+i'd love to hear
+thanks for shedding light
+the key takeaway
+resonates deeply
+really resonates
+absolutely love this
+love how you
+looking forward to seeing
+"""
+
+/// Questions asked for the replies, not the answers.
+priv const QUESTIONS: str = """
+agree?
+thoughts?
+agree or disagree
+am i wrong?
+who else
+let me know in the comments
+wrong answers only
+say it back
+say gm
+can i get it back
+what are you building
+what are you working on
+what did you ship
+what are you shipping
+what's your stack
+what's your tech stack
+what's your go-to
+what's your excuse
+what's the one *
+what's one *
+which one are you
+which one would you
+which side are you on
+who's in?
+who's building
+who's still up
+who's awake
+who wins?
+reply with your pick
+overrated or underrated
+name a *
+name one *
+in one word
+be honest:
+be honest,
+show off what
+show me what you
+pitch your
+pitch me your
+rate my
+would you rather
+am i the only one
+change my mind
+fill in the blank
+finish the sentence
+i'll wait.
+"""
+
+priv const GREETINGS: str = """
+gm
+gn
+good morning
+good night
+"""
+
+/// Posts about the size of the account.
+priv const MILESTONES: str = """
+road to *
+help me reach
+help me hit
+help me get to
+followers away
+0 to * followers
+from * to * followers
+just hit * followers
+we hit * followers
+just crossed * followers
+thank you for * followers
+thanks for * followers
+i grew from
+i went from * to
+0 followers to
+to * followers
+day * of building
+day * of posting
+day * of learning
+day * of trying
+mrr
+in 30 days
+in 90 days
 """

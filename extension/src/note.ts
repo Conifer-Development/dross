@@ -1,8 +1,9 @@
-// The line Dross adds above a post: a label, or a stand-in for a post it filtered.
+// The line Dross adds above a post: a label, or a stand-in for a post it folded.
 import { isDark } from "./page";
 
 const CSS = `
-:host { all: initial; display: block; }
+/* page.css shows it, so a note without Dross is invisible. */
+:host { all: initial; display: none; }
 .row {
   --ink: #536471; --edge: #eff3f4; --mark: #a15c00; --hover: rgba(15, 20, 25, .06);
   display: flex; align-items: center; gap: 8px; box-sizing: border-box;
@@ -11,7 +12,8 @@ const CSS = `
 }
 .row.dark { --ink: #8b98a5; --edge: #2f3336; --mark: #f0b04f; --hover: rgba(231, 233, 234, .1); }
 .row.hidden { padding: 8px 16px; border-bottom: 1px solid var(--edge); }
-.mark { flex: none; width: 8px; height: 8px; border-radius: 2px; background: var(--mark); transform: rotate(45deg); }
+.mark { flex: none; display: grid; place-items: center; width: 24px; min-height: 28px; margin: 0 -8px; padding: 0; }
+.mark::before { content: ""; width: 8px; height: 8px; border-radius: 2px; background: var(--mark); transform: rotate(45deg); }
 .why { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 button {
   flex: none; min-height: 28px; padding: 4px 10px; border: 0; border-radius: 14px; background: none;
@@ -38,8 +40,10 @@ export function createNote(text: string, hidden: boolean, actions: Action[]): HT
   const row = document.createElement("div");
   row.className = `row${hidden ? " hidden" : ""}${isDark() ? " dark" : ""}`;
   if (text) {
-    const mark = document.createElement("span");
+    // An app window has no toolbar, so the mark opens the settings too.
+    const mark = createButton({ name: "", label: "Dross settings", run: () => void chrome.runtime.sendMessage("settings") });
     mark.className = "mark";
+    mark.title = "Dross settings";
     row.append(mark);
   }
   const why = document.createElement("span");

@@ -111,6 +111,94 @@ I found no rule about extensions that only change how a loaded page looks. My re
 low risk, and that automatic blocking or calling X's endpoints is high risk. This is not legal advice. X's help page on
 automation refused to load, so it is unread.
 
+## What people complain about, December 2026
+
+X's pages refused my tools, so I read posts only as search snippets, and picked complaints rather than counting them.
+
+| Complaint | Source | What Dross looks for |
+|---|---|---|
+| Paid posts that don't say so, and countdown sales | [signüll](https://x.com/signulll/status/2133061627578569057), [an example](https://x.com/Nishanttiwaari/status/2135267909496942984) | Sales wording, such as "grab your spot" |
+| Gushing replies from bots | [AbhinavXJ](https://x.com/AbhinavXJ/status/2130342457984569465), [Gergely Orosz](https://x.com/GergelyOrosz/status/2125597153653326096) | Praise with nothing in it |
+| Replies that summarise the post and end in a question | [Clairvoyance AI](https://clairvoyanceai.com/blog/ai-slop-is-ruining-x) | A reply that mostly reuses the post's words |
+| Clickbait and reposts from aggregators | [Tesorb](https://tesorb.com/x-creator-payout-overhaul-engagement-farming/) | Hype wording, sirens, copied text |
+| Viral video crowding the feed | [Matt Smith](https://mattcasmith.net/2026/01/18/x-algorithm-lists) | Nothing yet |
+
+**Engagement farming** has a small set of formats: open questions, "drop your link", "comment GUIDE", greetings, follower
+milestones and "wrong answers only". Guides that teach it
+([RedReplier](https://redreplier.com/blog/engagement-farming),
+[SuperX](https://superx.so/blog/twitter-post-examples), [Supabird](https://supabird.io/articles/twitter-post-examples)) and
+one that criticises it ([Oznaka](https://oznaka.ai/blog/engagement-farming)) list the same ones.
+
+Oznaka compared one farmed account with one ordinary account and found about 1.06 likes per reply against 9.3. It calls
+that "one comparison, not a study". Dross uses it carefully: 20 or more replies with fewer than two likes each counts as
+one signal, and a second is needed before anything is removed. Heated arguments have the same shape.
+
+X's published code has labels for posts that push replies, shares and clicks
+(`home-mixer/scorers/vm_ranker_engagement_labels.rs`). Third parties say X switched them on
+[around 4 December](https://x.com/ThePeterMick/status/2131669636710101450). I couldn't confirm that.
+
+## A learned model
+
+Phrase lists only find slop that uses the listed phrases. On real posts they caught one in twenty. These are the ideas tried
+on 26 December 2026, scored by how often a slop post ranks above another one (50% is guessing):
+
+| Idea | Posts it hadn't seen | One real feed |
+|---|---|---|
+| Learn how clickbait headlines are built ([Webis Clickbait-17](https://webis.de/data/webis-clickbait-17.html)) | 88% on headlines | 48% |
+| Likes for each reply | | 52% |
+| Learn only from invented pairs of a farming post and a plain one on the same subject | | 53% to 68% |
+| Learn only from 1,500 judged posts | | 66% to 69% |
+| Judged posts and invented pairs together | 86% | 87% |
+| The same, with a small language model as teacher for 40,000 unjudged posts | 90% | |
+| The same, with 1,440 more judged posts. Shipped in 0.3.0 | 91% | 86% |
+| The teacher itself, too big to run on every post | 92% | |
+
+The feed column rests on 13 slop posts, so differences of several points there mean nothing. The
+middle column uses the same 900 posts from "judged posts and invented pairs" down.
+
+What came out of it:
+
+- **Neither real posts nor invented pairs were enough alone.** Pairs teach how farming is built, and real posts teach what an
+  ordinary feed looks like.
+- **A big model can teach a tiny one.** [e5-small](https://huggingface.co/intfloat/e5-small-v2) scored 40,000 posts, and a
+  table of 65,536 small numbers learned to give nearly the same answers. That table is 64 KB.
+
+The unjudged posts come from Exorde's public collection of December 2024, on Hugging Face under the MIT license.
+
+## A bigger model
+
+Version 0.3.0 did much worse on posts from 2026 than on those from 2024, so the training started over with newer posts. The
+question was which model is best, and whether a large language model should do the judging. This is the share of slop caught
+when 5% of the fine posts are marked, on two sets of 1,200 posts from 2026 that nothing learned from:
+
+| Model | First set | Second set |
+|---|---|---|
+| Qwen4-35B with 28 examples, no training | 80% | 79% |
+| ModernBERT-large, trained | 80% | 78% |
+| Qwen3-4B, trained | 88% | 85% |
+| **Qwen3-8B, trained. The teacher** | **92%** | **90%** |
+| Small enough for a browser, learned from the teacher: | | |
+| 6 layers, starting from MiniLM | 71% | 77% |
+| 12 layers, starting from e5-small | 80% | 79% |
+| **12 layers, starting from BGE-small. This is what ships** | **81%** | **81%** |
+| The same, after first learning to fill in hidden words in 3.3 million X posts | 78% | 82% |
+
+These are the models alone, with the cut-off set on each test itself so they can be compared. The
+[measurements](MEASUREMENTS.md) use fixed cut-offs and the whole extension, so they come out a little lower.
+
+- **A language model is the best judge, but too big to ship.** The 8B model needs several gigabytes. A model 300 times
+  smaller learned most of what it knows.
+- **Training beats asking.** The untrained 35B model did worse than an 8B model trained on judged posts.
+- **Starting from a pretrained model matters most at the small end.** Small models trained from nothing caught 51 to 65%.
+- **The browser size levels off near 80%.** Starting from BGE-small, from e5-small or from a model that had first read
+  millions of X posts gave the same result within the noise. Averaging two of them gained 2 points on the tuning set and
+  would double the download.
+- **Posts near the line teach most.** 3,600 of the judged posts were picked because a model was unsure about them.
+
+The posts come from public collections on Hugging Face: `SinclairSchneider/tweets_sample_2026`, `Rabrg/community-archive`,
+`gsjcm/x_dataset_28` and `bdkzk/x_dataset_204`. The last two are MIT. The first two state no license. No post from any of
+them is in this repo, only the trained numbers.
+
 ## Blood, Rattle and Boat
 
 **Blood: yes, for the scoring engine.** It compiles to WebAssembly. It can't replace all the JavaScript, because browsers
@@ -126,7 +214,7 @@ I first tested this in a Boat sandbox with a six-phrase scorer:
 | Firefox 162 | X's real policy | Works | Works |
 | Firefox 162 | Blocks every script | Works | Works |
 
-The test page copied X's security policy. It wasn't X itself. The full engine is 45 KB and runs in the page script. Its
+The test page copied X's security policy. It wasn't X itself. The full engine is 64 KB and runs in the page script. Its
 results are in [the measurements](MEASUREMENTS.md).
 
 **Rattle: not in the product.** [Rattle](https://github.com/anthropics/rattle) only builds x86-64 Linux programs, so it

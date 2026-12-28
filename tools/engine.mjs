@@ -1,5 +1,9 @@
 // Loads the same WebAssembly that ships in the extension, for the scripts in this folder.
 import { readFile } from "node:fs/promises";
+import { combine } from "../extension/src/model.ts";
+import { Network } from "../extension/src/network.ts";
+
+const VERDICTS = ["fine", "borderline", "strong"];
 
 export async function loadEngine(path = new URL("../build/dross.wasm", import.meta.url)) {
   const { instance } = await WebAssembly.instantiate(await readFile(path), {});
@@ -17,18 +21,30 @@ export async function loadEngine(path = new URL("../build/dross.wasm", import.me
       e.blood_free(at, size);
     }
   };
-  return {
+  const engine = {
     score(text, { context = 0, off = 0, level = 1 } = {}) {
       const r = withText(text, (at, n) => e.dross_score(at, n, context, off, level)) >>> 0;
-      return { score: r & 0xff, verdict: (r >>> 8) & 3, signals: r >>> 16 };
+      return { score: r & 0xff, verdict: (r >>> 8) & 3, signals: r >>> 10 };
     },
     fingerprint: (text) => BigInt.asUintN(64, withText(text, (at, n) => e.dross_fingerprint(at, n))),
     distance: (a, b) => e.dross_distance(a, b),
+    /** What the extension decides: the signals and the learned model together. Call `loadModel` first. */
+    judge(text, { context = 0, level = 1 } = {}) {
+      const { verdict, signals } = engine.score(text, { context, level });
+      const learned = engine.network.score(text);
+      return { rules: VERDICTS[verdict], verdict: combine(VERDICTS[verdict], learned, level, (context & ~1) !== 0), signals, learned };
+    },
+    async loadModel(path = new URL("../extension/model.bin", import.meta.url)) {
+      const file = await readFile(path);
+      engine.network = new Network(e, file.buffer.slice(file.byteOffset, file.byteOffset + file.length));
+      return engine;
+    },
   };
+  return engine;
 }
 
 export const SIGNALS = [
-  "stock phrases", "hook", "contrast template", "one-line paragraphs", "emoji list", "chatbot leftovers",
+  "stock phrases", "hook", "contrast template", "one-line paragraphs", "list format", "chatbot leftovers",
   "decorative letters", "empty praise", "engagement bait", "hashtag wall", "mention wall", "money bait",
-  "hidden characters", "follow trading", "copied text", "repeat author",
+  "hidden characters", "follow trading", "copied text", "repeat author", "promotion", "hype", "repeats the post", "question bait", "reply farm", "milestone",
 ];

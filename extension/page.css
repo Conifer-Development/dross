@@ -1,0 +1,4 @@
+/* Firefox stops the page script at once when Dross is removed, and takes this file away too. Posts come back and notes
+   disappear without any script. Chrome keeps the file, and the script tidies up. */
+[data-dross-hidden] { display: none !important; }
+dross-note { display: block; }
