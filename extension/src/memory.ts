@@ -7,29 +7,62 @@ const LIMIT = 600;
 const COPIES = 3;
 const FLAGGED_POSTS = 3;
 
+/** Forgets the oldest entries above the limit, but never one that is still on the page: that would be made again at once. */
+export function trim<T>(map: Map<string, T>, limit: number, onPage: ReadonlySet<string>): void {
+  if (map.size <= limit) return;
+  for (const key of map.keys()) {
+    if (!onPage.has(key)) map.delete(key);
+    if (map.size <= limit) return;
+  }
+}
+
+const keyOf = (post: Post) => `${post.id}|${post.text}`;
+
 export class Memory {
-  private readonly seen = new Map<string, { print: bigint; copies: Set<string> }>();
+  /** By id and text, because X can show a post cut short in one place and whole in another. `copies` holds the ids of posts
+   *  with nearly the same text, its own too. */
+  private readonly seen = new Map<string, { id: string; print: bigint; copies: Set<string> }>();
   private readonly flagged = new Map<string, Set<string>>();
+
+  /** The post whose page is open. X takes it off the page once you scroll far into the replies. */
+  private opened: Post | undefined;
+  private readonly echoes = new Map<string, { reply: string; opened: string; echo: boolean }>();
 
   constructor(private readonly engine: Engine) {}
 
-  add(post: Post): void {
-    if (this.seen.has(post.id)) return;
+  add(post: Post, focused: boolean): void {
+    if (focused) this.opened = post;
+    if (this.seen.has(keyOf(post))) return;
     const print = this.engine.fingerprint(post.text);
-    const entry = { print, copies: new Set([post.id]) };
+    const entry = { id: post.id, print, copies: new Set([post.id]) };
     if (print !== 0n) {
-      for (const [id, other] of this.seen) {
+      for (const other of this.seen.values()) {
         if (!this.engine.isCopy(print, other.print)) continue;
-        entry.copies.add(id);
+        entry.copies.add(other.id);
         other.copies.add(post.id);
       }
     }
-    this.seen.set(post.id, entry);
-    if (this.seen.size > LIMIT) this.seen.delete(this.seen.keys().next().value!);
+    this.seen.set(keyOf(post), entry);
+  }
+
+  /** Call after each look at the page, with the posts on it. */
+  tidy(posts: Post[]): void {
+    trim(this.seen, LIMIT, new Set(posts.map(keyOf)));
+    trim(this.echoes, LIMIT, new Set(posts.map(({ id }) => id)));
   }
 
   isCopied(post: Post): boolean {
-    return (this.seen.get(post.id)?.copies.size ?? 0) >= COPIES;
+    return (this.seen.get(keyOf(post))?.copies.size ?? 0) >= COPIES;
+  }
+
+  /** Whether this reply mostly says the opened post again. */
+  isEcho(post: Post, focused: string | undefined): boolean {
+    if (!this.opened || this.opened.id !== focused || post.author === this.opened.author) return false;
+    const before = this.echoes.get(post.id);
+    if (before?.reply === post.text && before.opened === this.opened.text) return before.echo;
+    const echo = this.engine.echoes(post.text, this.opened.text);
+    this.echoes.set(post.id, { reply: post.text, opened: this.opened.text, echo });
+    return echo;
   }
 
   flag(post: Post): void {

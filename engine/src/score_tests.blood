@@ -57,6 +57,52 @@ test "a few words that others also wrote are fine, a copied sentence is labelled
     assert score(post, IS_COPIED, 0, 1).verdict == .Borderline
 }
 
+test "a listicle is labelled, and a plain list is fine" {
+    assert at_balanced("11 tools every founder needs:\n\n1. one\n2. two\n3. three").verdict == .Borderline
+    assert at_balanced("Here are my favourite 9 prompts this week:\n- one\n- two\n- three").verdict == .Borderline
+    assert at_balanced("Release notes for 2.4:\n- faster start\n- fewer crashes\n- new icons").verdict == .Fine
+    assert !has(at_balanced("I have 3 things to do before lunch"), HOOK)
+    assert !has(at_balanced("2026 was a good year for books"), HOOK)
+}
+
+test "asking for links is bait" {
+    assert at_balanced("Drop your link.").verdict == .Borderline
+    assert at_balanced("What did you ship this week?\n\nDrop your link.").verdict == .Strong
+}
+
+test "an advert is labelled, and a launch note is fine" {
+    assert at_balanced("This tool is great for editing. Try it free, link below.").verdict == .Borderline
+    assert at_balanced("We shipped dark mode today. It took three rewrites of the colour code.").verdict == .Fine
+}
+
+test "hype counts sirens, shouting and loud claims" {
+    assert at_balanced("\u{1f6a8} BREAKING: someone just killed the spreadsheet").verdict == .Borderline
+    assert has(at_balanced("THIS CHANGES HOW EVERYONE WILL WORK FOREVER"), HYPE)
+    assert !has(at_balanced("GPUs, CPUs and the NASA API are down"), HYPE)
+}
+
+test "a reply that repeats the post is found" {
+    let post = "Postgres handles queues well until workers start polling thousands of times every second"
+    let same = "Polling thousands of times every second is where Postgres queues and workers struggle"
+    assert echoes(same, post)
+    assert !echoes("We moved ours to Redis last year after the vacuum process fell behind", post)
+    assert !echoes("Postgres rules", post)
+    assert score(same, IS_REPLY | IS_ECHO, 0, 1).verdict == .Fine
+    assert score("Such a powerful point. Polling thousands of times every second hurts Postgres queues.", IS_REPLY | IS_ECHO, 0, 1).verdict == .Strong
+}
+
+test "farmed questions, milestones and reply counts" {
+    let ask = "What are you building this weekend?"
+    assert has(at_balanced(ask), QUESTION_BAIT)
+    assert at_balanced(ask).verdict == .Fine
+    assert score(ask, IS_REPLY_HEAVY, 0, 1).verdict == .Strong
+    assert score("The bridge is closed until Monday.", IS_REPLY_HEAVY, 0, 1).verdict == .Fine
+    assert !has(score(ask, IS_REPLY | IS_REPLY_HEAVY, 0, 1), REPLY_FARM)
+    assert has(at_balanced("Road to 10k. I grew from 200 to 4,000 followers."), MILESTONE)
+    assert has(at_balanced("gm"), QUESTION_BAIT)
+    assert !has(at_balanced("The GM plant in Ohio reopened after the strike"), QUESTION_BAIT)
+}
+
 test "hidden characters count inside words, not in emoji" {
     assert has(at_balanced("fr\u{200b}ee mon\u{200b}ey"), HIDDEN_CHARACTERS)
     assert !has(at_balanced("\u{1f468}\u{200d}\u{1f469}\u{200d}\u{1f467} \u{200b} hi \u{200b}"), HIDDEN_CHARACTERS)
@@ -67,7 +113,9 @@ test "hashtags, mentions and emoji lists" {
     assert !has(at_balanced("Watching the final #worldcup"), HASHTAG_WALL)
     assert has(at_balanced("hey @a @b @c @d @e"), MENTION_WALL)
     assert !has(at_balanced("mail me a@b.com c@d.com e@f.com g@h.com i@j.com"), MENTION_WALL)
-    assert has(at_balanced("Tools:\n\u{2705} one\n\u{2705} two\n\u{2705} three"), EMOJI_LIST)
+    assert has(at_balanced("Tools:\n\u{2705} one\n\u{2705} two\n\u{2705} three"), LIST_FORMAT)
+    assert has(at_balanced("My setup:\n- a desk\n- a lamp\n- a chair"), LIST_FORMAT)
+    assert !has(at_balanced("Final score 3 - 1\n2.5 goals a game"), LIST_FORMAT)
 }
 
 test "a repeat author alone means nothing" {
@@ -94,4 +142,9 @@ test "copies match even with small edits, and different posts don't" {
     assert distance(fingerprint(a), fingerprint(c)) > 16
     assert fingerprint("so true lol") == 0
     assert fingerprint("great point my dear friend") == fingerprint("Great point, my dear friend!")
+}
+
+test "capitals in hashtags are not shouting" {
+    assert !has(at_balanced("Match day #CHELSEA #ARSENAL #LONDON #DERBY #FOOTBALL #PREMIER"), HYPE)
+    assert has(at_balanced("THIS CHANGES EVERYTHING ABOUT VIDEO EDITING TODAY"), HYPE)
 }

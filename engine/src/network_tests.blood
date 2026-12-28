@@ -1,0 +1,62 @@
+// `tests/network.mjs` compares the whole network with the one it was trained as. These check its parts.
+namespace dross
+
+priv fn close(a: f32, b: f32) -> bool { std.f32.max(a - b, b - a) < 0.0001 }
+
+test "a dense layer multiplies each row by the weights and adds the shifts" {
+    // Two inputs, 16 outputs: output i is x0 * i + x1 * 2 + 0.5.
+    let w: Vec<f32> = []
+    for i in 0..GROUP { w.push(i.to_f32()) }
+    for _i in 0..GROUP { w.push(2.0) }
+    for _i in 0..GROUP { w.push(0.5) }
+    let x: Vec<f32> = [3.0, 1.0, -1.0, 4.0]
+    let out = zeros(2 * GROUP)
+    dense(w[..], x[..], mut out[..], 2)
+    assert close(out[0], 2.5)
+    assert close(out[5], 17.5)
+    assert close(out[GROUP], 8.5)
+    assert close(out[GROUP + 15], -6.5)
+}
+
+test "normalizing gives each row an average of 0 and a spread of 1" {
+    let x = zeros(2 * WIDTH)
+    for i in 0..2 * WIDTH { x[i] = (i % 7).to_f32() * 3.0 - 2.0 }
+    let ones: Vec<f32> = Vec.filled(WIDTH, 1.0)
+    let none = zeros(WIDTH)
+    normalize(ones[..], none[..], mut x[..])
+    let sum: f32 = 0.0
+    let squares: f32 = 0.0
+    for i in WIDTH..2 * WIDTH {
+        sum += x[i]
+        squares += x[i] * x[i]
+    }
+    assert close(sum / WIDTH.to_f32(), 0.0)
+    assert close(squares / WIDTH.to_f32(), 1.0)
+}
+
+test "pieces that ask alike gather the average" {
+    let n = 3 * WIDTH
+    let q = zeros(n)
+    let v = zeros(n)
+    for i in 0..n { v[i] = (i / WIDTH).to_f32() }
+    let out = zeros(n)
+    let shares = zeros(3)
+    attend(q[..], q[..], v[..], mut out[..], mut shares[..])
+    assert close(out[0], 1.0)
+    assert close(out[n - 1], 1.0)
+}
+
+test "a network without weights gives its last shift" {
+    let w = zeros(network_size(2))
+    w[network_size(2) - 1] = 0.25
+    let x: Vec<f32> = Vec.filled(4 * WIDTH, 0.1)
+    assert close(run_network(w[..], mut x[..], 2), 0.25)
+}
+
+test "sizes that don't fit give 0" {
+    let w = zeros(10)
+    let x = zeros(WIDTH)
+    let none = zeros(0)
+    assert run_network(w[..], mut x[..], 2) == 0.0
+    assert run_network(w[..], mut none[..], 2) == 0.0
+}

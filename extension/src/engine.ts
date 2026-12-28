@@ -1,5 +1,7 @@
 // Calls the scoring engine. The numbers here match `engine/src/score.blood`.
 import wasm from "../../build/dross.wasm";
+import { combine, type Verdict } from "./model";
+import type { NetworkExports } from "./network.ts";
 
 /** What people see for each signal, in bit order. */
 export const SIGNALS = [
@@ -7,7 +9,7 @@ export const SIGNALS = [
   "Hook opener",
   "“Not X, it’s Y”",
   "One line per sentence",
-  "Emoji list",
+  "List format",
   "Chatbot leftovers",
   "Decorative letters",
   "Empty praise",
@@ -19,23 +21,36 @@ export const SIGNALS = [
   "Follow trading",
   "Copied text",
   "Repeat author",
+  "Promotion",
+  "Hype",
+  "Repeats the post",
+  "Question bait",
+  "Far more replies than usual",
+  "Milestone post",
 ] as const;
 
-export const CONTEXT = { reply: 1, copied: 2, repeatAuthor: 4 } as const;
+/** Signals about what a post is for. The others are about how it is written. */
+const SPAM = new Set<string>([
+  "Engagement bait", "Hashtag wall", "Mention wall", "Money bait", "Hidden characters", "Follow trading", "Copied text",
+  "Repeat author", "Promotion", "Question bait", "Far more replies than usual", "Milestone post",
+]);
 
-export type Verdict = "fine" | "borderline" | "strong";
+export const CONTEXT = { reply: 1, copied: 2, repeatAuthor: 4, echo: 8, replyHeavy: 16 } as const;
+
+/** What people see when the learned model marks a post that the signals alone would not. */
+export const LEARNED = "Overall pattern";
+
 export interface Result {
-  score: number;
   verdict: Verdict;
+  /** "slop" or "spam". */
+  kind: string;
   reasons: string[];
 }
 
-interface Exports {
-  memory: WebAssembly.Memory;
+interface Exports extends NetworkExports {
   __wasm_call_ctors?(): void;
-  blood_alloc(size: number, align: number): number;
-  blood_free(at: number, size: number): void;
   dross_score(at: number, size: number, context: number, off: number, level: number): number;
+  dross_echoes(reply: number, replySize: number, post: number, postSize: number): number;
   dross_fingerprint(at: number, size: number): bigint;
   dross_distance(a: bigint, b: bigint): number;
 }
@@ -44,24 +59,36 @@ interface Exports {
 const COPY_DISTANCE = 8;
 const VERDICTS: Verdict[] = ["fine", "borderline", "strong"];
 
+/** Starts the engine. */
+export async function start(): Promise<Exports> {
+  const { instance } = await WebAssembly.instantiate(wasm, {});
+  const exports = instance.exports as unknown as Exports;
+  exports.__wasm_call_ctors?.();
+  return exports;
+}
+
 export class Engine {
   private constructor(private readonly wasm: Exports) {}
 
   static async load(): Promise<Engine> {
-    const { instance } = await WebAssembly.instantiate(wasm, {});
-    const exports = instance.exports as unknown as Exports;
-    exports.__wasm_call_ctors?.();
-    return new Engine(exports);
+    return new Engine(await start());
   }
 
-  score(text: string, context: number, level: number): Result {
+  /** `learned` is what the model makes of the post, or missing when it couldn't run. */
+  score(text: string, context: number, level: number, learned: number | undefined): Result {
     const r = this.withText(text, (at, size) => this.wasm.dross_score(at, size, context, 0, level)) >>> 0;
-    const signals = r >>> 16;
-    return {
-      score: r & 0xff,
-      verdict: VERDICTS[(r >>> 8) & 3] ?? "fine",
-      reasons: SIGNALS.filter((_, bit) => (signals >> bit) & 1),
-    };
+    const rules = VERDICTS[(r >>> 8) & 3] ?? "fine";
+    const verdict = combine(rules, learned, level, (context & ~CONTEXT.reply) !== 0);
+    const signals = r >>> 10;
+    const reasons: string[] = SIGNALS.filter((_, bit) => (signals >> bit) & 1);
+    // Naming only a weak signal would hide what decided it.
+    if (VERDICTS.indexOf(verdict) > VERDICTS.indexOf(rules)) reasons.push(LEARNED);
+    return { verdict, kind: reasons.every((reason) => SPAM.has(reason)) ? "spam" : "slop", reasons };
+  }
+
+  /** Whether a reply mostly says the post again. */
+  echoes(reply: string, post: string): boolean {
+    return this.withText(reply, (a, n) => this.withText(post, (b, m) => this.wasm.dross_echoes(a, n, b, m))) === 1;
   }
 
   /** 0 when the text is too short to compare. */
@@ -76,13 +103,18 @@ export class Engine {
   private withText<T>(text: string, run: (at: number, size: number) => T): T {
     const bytes = new TextEncoder().encode(text);
     const room = bytes.length || 1;
-    const at = this.wasm.blood_alloc(room, 16) >>> 0;
-    if (at === 0) throw new Error("Dross: the engine is out of memory");
+    const at = this.reserve(room);
     new Uint8Array(this.wasm.memory.buffer, at, bytes.length).set(bytes);
     try {
       return run(at, bytes.length);
     } finally {
       this.wasm.blood_free(at, room);
     }
+  }
+
+  private reserve(size: number): number {
+    const at = this.wasm.blood_alloc(size, 16) >>> 0;
+    if (at === 0) throw new Error("Dross: the engine is out of memory");
+    return at;
   }
 }
