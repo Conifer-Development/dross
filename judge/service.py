@@ -6,6 +6,7 @@ import math
 import os
 import secrets
 import time
+import traceback
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
@@ -206,6 +207,8 @@ class Judge:
             try:
                 await self.start()
             except Exception:
+                # Nobody has sent a post yet, so this can be logged in full.
+                traceback.print_exc()
                 await send({"type": "lifespan.startup.failed", "message": "model load failed"})
                 return
             await send({"type": "lifespan.startup.complete"})

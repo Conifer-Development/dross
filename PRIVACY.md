@@ -9,7 +9,7 @@ Your settings, the posts you marked and what Dross learned from them. Removing D
 
 ## A second look
 
-There is no built-in server yet. To ask for a second look, enter the address of a server you trust in the popup and turn on
+There is no built-in server. To ask for a second look, enter the address of a server you trust in the popup and turn on
 "Ask a second time about unsure posts". You can turn it off there at any time. That also takes back the browser's permission to
 reach that server.
 
@@ -24,7 +24,9 @@ handles, post numbers, cookies or version. In the text, every @mention becomes "
 themselves can still give someone away. As with any website, the server sees your internet address and which browser you use.
 Firefox also adds an address that is different for every copy of Dross, so a server can tell that requests come from the same copy.
 
-The server returns a score. Whoever runs it decides what it keeps. Dross holds earlier posts in memory until you turn this off or
+The server returns a score. Whoever runs it decides what it keeps. Conifer runs a small trial server for people it invites, on Modal,
+which passes requests through without storing them. The trial server saves and logs no posts. For ten minutes it remembers scores, under
+codes that can't be turned back into the post. Each person's address holds a key of their own, so the server can tell who asks. Dross holds earlier posts in memory until you turn this off or
 close the tab. It never saves these requests to disk.
 
 ## Sending marks
