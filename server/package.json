@@ -1,0 +1,14 @@
+{
+  "name": "dross-marks",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "types": "wrangler types && tsc --noEmit",
+    "test": "node test.mjs"
+  },
+  "devDependencies": {
+    "typescript": "7.1.2",
+    "wrangler": "4.177.0"
+  }
+}

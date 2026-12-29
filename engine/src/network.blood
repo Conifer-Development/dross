@@ -1,115 +1,148 @@
 /// Runs the learned model: a small transformer encoder that reads the pieces of a post and gives one number. Above 0 is
-/// more like slop than not. `extension/src/network.ts` cuts the post into pieces and lays the weights out in this order:
+/// more like slop than not. `extension/src/network.ts` cuts the post into pieces and lays the model out in two lists.
 ///
-/// scale and shift of the first normalization; then for each layer the query, key, value and output weights and their shifts,
-/// a normalization, the two halves of the feed-forward step, and a normalization; then the two last layers.
+/// `w` holds whole-number weights: for each layer the query, key, value and output weights and the two halves of the
+/// feed-forward step; then the first of the two last layers. `f` holds the rest, in the order it is used: for each of those
+/// matrices the size of one step and the shift of each output, for each normalization a scale and a shift, and the last layer.
 namespace dross
 
-/// Numbers for each piece.
-priv const WIDTH: u64 = 384
-priv const INNER: u64 = 1536
-priv const HEADS: u64 = 12
-priv const HEAD: u64 = 32
+/// Of the 12 layers. See `docs/MEASUREMENTS.md`.
+priv const MIDDLE: u64 = 7
 /// Outputs worked out together. Weights are stored in groups of this many.
 priv const GROUP: u64 = 16
 
-/// How many weights a model with this many layers has.
-pub fn network_size(layers: u64) -> u64 {
-    2 * WIDTH + layers * layer_size() + WIDTH * WIDTH + WIDTH + WIDTH + 1
-}
+/// Four square projections plus two 4x projections per layer, then the pooler.
+pub fn network_weights(layers: u64, width: u64) -> u64 { (12 * layers + 1) * width * width }
 
-priv fn layer_size() -> u64 { 4 * (WIDTH * WIDTH + WIDTH) + 2 * (WIDTH * INNER) + INNER + WIDTH + 4 * WIDTH }
+pub fn network_floats(layers: u64, width: u64) -> u64 { (5 + 22 * layers) * width + 1 }
 
-/// `x` starts as `WIDTH` numbers for each piece: its embedding plus that of its place. It is overwritten.
-pub fn run_network(w: [f32], mut x: [f32], layers: u64) -> f32 {
-    let pieces = x.len() / WIDTH
-    if pieces == 0 || x.len() != pieces * WIDTH || w.len() != network_size(layers) { return 0.0 }
+/// Run [first, end). The caller owns x (row states) and kind (the mean after
+/// layer seven) across calls. Only a range ending at layers returns a logit.
+pub fn run_network(w: [i16], f: [f32], mut x: [f32], mut kind: [f32], layers: u64,
+                   width: u64, heads: u64, first: u64, end: u64) -> f32 needs { Matrix } {
+    if width == 0 || width > 768 || width % GROUP != 0 || heads == 0 || width % (heads * 4) != 0 { return 0.0 }
+    let inner_width = 4 * width
+    let pieces = x.len() / width
+    if pieces == 0 || pieces > 128 || x.len() != pieces * width || kind.len() != width { return 0.0 }
+    if first >= end || end > layers || layers > 64 { return 0.0 }
+    if w.len() != network_weights(layers, width) || f.len() != network_floats(layers, width) { return 0.0 }
     let q = zeros(x.len())
     let k = zeros(x.len())
     let v = zeros(x.len())
     let mixed = zeros(x.len())
-    let step = zeros(x.len())
-    let inner = zeros(pieces * INNER)
+    let inner = zeros(pieces * inner_width)
     let shares = zeros(pieces)
-    normalize(w[0..WIDTH], w[WIDTH..2 * WIDTH], mut x)
-    let at = 2 * WIDTH
-    let square = WIDTH * WIDTH + WIDTH
-    for _layer in 0..layers {
-        dense(w[at..at + square], x[..], mut q[..], WIDTH)
-        dense(w[at + square..at + 2 * square], x[..], mut k[..], WIDTH)
-        dense(w[at + 2 * square..at + 3 * square], x[..], mut v[..], WIDTH)
-        attend(q[..], k[..], v[..], mut mixed[..], mut shares[..])
-        dense(w[at + 3 * square..at + 4 * square], mixed[..], mut step[..], WIDTH)
-        at += 4 * square
-        add(step[..], mut x)
-        normalize(w[at..at + WIDTH], w[at + WIDTH..at + 2 * WIDTH], mut x)
-        at += 2 * WIDTH
-        let up = WIDTH * INNER + INNER
-        let down = INNER * WIDTH + WIDTH
-        dense(w[at..at + up], x[..], mut inner[..], WIDTH)
-        for n in mut inner { n = gelu(n) }
-        dense(w[at + up..at + up + down], inner[..], mut step[..], INNER)
-        at += up + down
-        add(step[..], mut x)
-        normalize(w[at..at + WIDTH], w[at + WIDTH..at + 2 * WIDTH], mut x)
-        at += 2 * WIDTH
+    let whole: Vec<i16> = Vec.filled(pieces * inner_width, 0)
+    let sizes = zeros(pieces)
+    let curve = gelu_table()
+    if first == 0 {
+        normalize(f[0..2 * width], mut x)
+        for i in 0..width { kind[i] = 0.0 }
     }
+    let at = first * 12 * width * width
+    let next = (2 + first * 22) * width
+    let square = width * width
+    let wide = width * inner_width
+    for layer in first..end {
+        // In the last layer only the start mark feeds the classifier. Keys and
+        // values still need every piece. Keep all rows if we also need the mean.
+        let rows = if layer + 1 == layers && layers != MIDDLE { 1 } else { pieces }
+        let n = rows * width
+        round_rows(x[..], width, mut whole[..], mut sizes[..])
+        dense(w[at..at + square], f[next..next + 2 * width], whole[0..n], sizes[0..rows], mut q[0..n])
+        dense(w[at + square..at + 2 * square], f[next + 2 * width..next + 4 * width], whole[0..x.len()], sizes[..], mut k[..])
+        dense(w[at + 2 * square..at + 3 * square], f[next + 4 * width..next + 6 * width], whole[0..x.len()], sizes[..], mut v[..])
+        // Specialize the shipped head size so the compiler can unroll the dot.
+        if heads == 12 && width == 384 {
+            attend(12, 384, q[0..n], k[..], v[..], mut mixed[..], mut shares[..])
+        } else {
+            attend(heads, width, q[0..n], k[..], v[..], mut mixed[..], mut shares[..])
+        }
+        // The queries are dead. Reuse q for the residuals and pooler.
+        round_rows(mixed[0..n], width, mut whole[..], mut sizes[0..rows])
+        dense(w[at + 3 * square..at + 4 * square], f[next + 6 * width..next + 8 * width], whole[0..n], sizes[0..rows], mut q[0..n])
+        at += 4 * square
+        next += 8 * width
+        add(q[0..n], mut x[0..n])
+        normalize(f[next..next + 2 * width], mut x[0..n])
+        next += 2 * width
+        round_rows(x[0..n], width, mut whole[..], mut sizes[0..rows])
+        dense(w[at..at + wide], f[next..next + 2 * inner_width], whole[0..n], sizes[0..rows], mut inner[0..rows * inner_width])
+        at += wide
+        next += 2 * inner_width
+        bend(curve[..], mut inner[0..rows * inner_width])
+        round_rows(inner[0..rows * inner_width], inner_width, mut whole[..], mut sizes[0..rows])
+        dense(w[at..at + wide], f[next..next + 2 * width], whole[0..rows * inner_width], sizes[0..rows], mut q[0..n])
+        at += wide
+        next += 2 * width
+        add(q[0..n], mut x[0..n])
+        normalize(f[next..next + 2 * width], mut x[0..n])
+        next += 2 * width
+        if layer + 1 == MIDDLE {
+            for i in 0..pieces { add_scaled(x[i * width..(i + 1) * width], 1.0 / pieces.to_f32(), mut kind) }
+        }
+    }
+    if end != layers { return 0.0 }
     // The first piece is a mark that has gathered the whole post.
-    dense(w[at..at + square], x[0..WIDTH], mut step[0..WIDTH], WIDTH)
-    at += square
-    let score = w[at + WIDTH]
-    for j in 0..WIDTH { score += std.f32.tanh(step[j]) * w[at + j] }
+    round_rows(x[0..width], width, mut whole[..], mut sizes[..])
+    dense(w[at..at + square], f[next..next + 2 * width], whole[0..width], sizes[0..1], mut q[0..width])
+    next += 2 * width
+    let score = f[next + width]
+    for j in 0..width {
+        score += std.f32.tanh(q[j]) * f[next + j]
+    }
     score
 }
 
 priv fn zeros(n: u64) -> Vec<f32> { Vec.filled(n, 0.0) }
 
-/// Multiplies each row of `inputs` numbers in `x` by the weights and adds the shifts, which follow the weights in `w`.
-/// Goes through all rows with one group of weights before the next, so that the weights are read from memory once.
-priv fn dense(w: [f32], x: [f32], mut out: [f32], inputs: u64) {
-    let rows = x.len() / inputs
-    let outputs = out.len() / rows
-    let shifts = w[inputs * outputs..]
-    for g in 0..outputs / GROUP {
-        let block = w[g * inputs * GROUP..(g + 1) * inputs * GROUP]
-        let a0 = std.simd.f32x4.load_slice(shifts, g * GROUP)
-        let b0 = std.simd.f32x4.load_slice(shifts, g * GROUP + 4)
-        let c0 = std.simd.f32x4.load_slice(shifts, g * GROUP + 8)
-        let d0 = std.simd.f32x4.load_slice(shifts, g * GROUP + 12)
-        for r in 0..rows {
-            let row = x[r * inputs..(r + 1) * inputs]
-            let a = a0
-            let b = b0
-            let c = c0
-            let d = d0
-            for j in 0..inputs {
-                let s = std.simd.f32x4.splat(row[j])
-                let i = j * GROUP
-                a = std.simd.f32x4.add(a, std.simd.f32x4.mul(s, std.simd.f32x4.load_slice(block, i)))
-                b = std.simd.f32x4.add(b, std.simd.f32x4.mul(s, std.simd.f32x4.load_slice(block, i + 4)))
-                c = std.simd.f32x4.add(c, std.simd.f32x4.mul(s, std.simd.f32x4.load_slice(block, i + 8)))
-                d = std.simd.f32x4.add(d, std.simd.f32x4.mul(s, std.simd.f32x4.load_slice(block, i + 12)))
-            }
-            let to = r * outputs + g * GROUP
-            std.simd.f32x4.store_slice(a, mut out, to)
-            std.simd.f32x4.store_slice(b, mut out, to + 4)
-            std.simd.f32x4.store_slice(c, mut out, to + 8)
-            std.simd.f32x4.store_slice(d, mut out, to + 12)
-        }
+/// Turns each row of `inputs` numbers into whole numbers with an i32-safe dot product. `sizes` gets what one of them is worth in that row.
+priv fn round_rows(x: [f32], inputs: u64, mut whole: [i16], mut sizes: [f32]) {
+    // 3072 * 128 * 5400 < 2^31 even with the most negative weight.
+    let limit: f32 = if inputs <= 1536 { 10000.0 } else { 5400.0 }
+    for r in 0..x.len() / inputs {
+        let at = r * inputs
+        let most = std.simd.f32x4.splat(0.0)
+        for i in 0..inputs / 4 { most = std.simd.f32x4.max(most, std.simd.f32x4.abs(std.simd.f32x4.load_slice(x, at + i * 4))) }
+        let top = std.simd.f32x4.reduce_max(most)
+        let size = if top > 0.0 { top / limit } else { 1.0 }
+        sizes[r] = size
+        let by = 1.0 / size
+        for j in at..at + inputs { whole[j] = std.i32.to_i16(std.f32.to_i32(x[j] * by + 16384.5) - 16384) }
     }
 }
 
+extern service Matrix {
+    fn multiply(@ptr w: [i16], @ptr f: [f32], @ptr x: [i16], @ptr sizes: [f32], @ptr mut out: [f32],
+                rows: u32, inputs: u32, outputs: u32) = "dross_dense"
+}
+
+/// The packed matrix has one pair of weights per output per pair of inputs.
+priv fn dense(w: [i16], f: [f32], x: [i16], sizes: [f32], mut out: [f32]) needs { Matrix } {
+    let rows = sizes.len()
+    assert rows > 0 && rows <= 128
+    let inputs = x.len() / rows
+    let outputs = out.len() / rows
+    assert inputs <= 3072 && outputs <= 3072
+    assert inputs % 2 == 0 && outputs % GROUP == 0
+    assert x.len() == inputs * rows && out.len() == outputs * rows
+    assert w.len() == inputs * outputs && f.len() == 2 * outputs
+    Matrix.multiply(w, f, x, sizes, mut out, rows.to_u32(), inputs.to_u32(), outputs.to_u32())
+}
+
 /// Each piece gathers from all pieces, by how well its query matches their keys.
-priv fn attend(q: [f32], k: [f32], v: [f32], mut out: [f32], mut shares: [f32]) {
-    let pieces = q.len() / WIDTH
-    let scale = 1.0 / std.f32.sqrt(HEAD.to_f32())
-    for h in 0..HEADS {
-        for i in 0..pieces {
-            let at = i * WIDTH + h * HEAD
-            let mine = q[at..at + HEAD]
+@inline(always)
+priv fn attend(heads: u64, width: u64, q: [f32], k: [f32], v: [f32], mut out: [f32], mut shares: [f32]) {
+    let head = width / heads
+    let pieces = k.len() / width
+    let scale = 1.0 / std.f32.sqrt(head.to_f32())
+    for h in 0..heads {
+        for i in 0..q.len() / width {
+            let at = i * width + h * head
+            let mine = q[at..at + head]
             let top = std.f32.NEG_INFINITY
             for j in 0..pieces {
-                let s = dot(mine, k[j * WIDTH + h * HEAD..j * WIDTH + h * HEAD + HEAD]) * scale
+                let s = dot(mine, k[j * width + h * head..j * width + h * head + head]) * scale
                 shares[j] = s
                 if s > top { top = s }
             }
@@ -119,10 +152,10 @@ priv fn attend(q: [f32], k: [f32], v: [f32], mut out: [f32], mut shares: [f32]) 
                 shares[j] = e
                 sum += e
             }
-            for n in at..at + HEAD { out[n] = 0.0 }
+            for n in at..at + head { out[n] = 0.0 }
             for j in 0..pieces {
-                let from = j * WIDTH + h * HEAD
-                add_scaled(v[from..from + HEAD], shares[j] / sum, mut out[at..at + HEAD])
+                let from = j * width + h * head
+                add_scaled(v[from..from + head], shares[j] / sum, mut out[at..at + head])
             }
         }
     }
@@ -147,17 +180,44 @@ priv fn add_scaled(a: [f32], by: f32, mut to: [f32]) {
 priv fn add(a: [f32], mut to: [f32]) { add_scaled(a, 1.0, mut to) }
 
 /// Gives each row an average of 0 and a spread of 1, then the learned scale and shift.
-priv fn normalize(scale: [f32], shift: [f32], mut x: [f32]) {
-    for r in 0..x.len() / WIDTH {
-        let at = r * WIDTH
+priv fn normalize(f: [f32], mut x: [f32]) {
+    let width = f.len() / 2
+    for r in 0..x.len() / width {
+        let at = r * width
         let sum: f32 = 0.0
-        for j in 0..WIDTH { sum += x[at + j] }
-        let average = sum / WIDTH.to_f32()
+        for j in 0..width { sum += x[at + j] }
+        let average = sum / width.to_f32()
         let spread: f32 = 0.0
-        for j in 0..WIDTH { spread += (x[at + j] - average) * (x[at + j] - average) }
-        let by = 1.0 / std.f32.sqrt(spread / WIDTH.to_f32() + 0.000000000001)
-        for j in 0..WIDTH { x[at + j] = (x[at + j] - average) * by * scale[j] + shift[j] }
+        for j in 0..width { spread += (x[at + j] - average) * (x[at + j] - average) }
+        let by = 1.0 / std.f32.sqrt(spread / width.to_f32() + 0.000000000001)
+        for j in 0..width { x[at + j] = (x[at + j] - average) * by * f[j] + f[width + j] }
     }
 }
 
 priv fn gelu(x: f32) -> f32 { 0.5 * x * (1.0 + std.f32.erf(x * 0.70710678)) }
+
+/// Beyond this, the curve is flat to the left and a straight line to the right.
+priv const EDGE: f32 = 6.0
+/// Points on the curve for each whole number.
+priv const FINE: f32 = 256.0
+
+priv fn gelu_table() -> Vec<f32> {
+    let points: Vec<f32> = []
+    for i in 0..(2.0 * EDGE * FINE).to_u64() + 2 { points.push(gelu(i.to_f32() / FINE - EDGE)) }
+    points
+}
+
+/// Applies the curve to each number, between the two nearest points. It is about 0.000002 off at most.
+priv fn bend(points: [f32], mut x: [f32]) {
+    for n in mut x {
+        if n >= EDGE { continue }
+        if n <= 0.0 - EDGE {
+            n = 0.0
+            continue
+        }
+        let place = (n + EDGE) * FINE
+        let i = place.to_u32().to_u64()
+        let left = points[i]
+        n = left + (points[i + 1] - left) * (place - i.to_f32())
+    }
+}

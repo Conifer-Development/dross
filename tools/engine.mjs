@@ -31,8 +31,8 @@ export async function loadEngine(path = new URL("../build/dross.wasm", import.me
     /** What the extension decides: the signals and the learned model together. Call `loadModel` first. */
     judge(text, { context = 0, level = 1 } = {}) {
       const { verdict, signals } = engine.score(text, { context, level });
-      const learned = engine.network.score(text);
-      return { rules: VERDICTS[verdict], verdict: combine(VERDICTS[verdict], learned, level, (context & ~1) !== 0), signals, learned };
+      const learned = engine.network.read(text)?.score;
+      return { rules: VERDICTS[verdict], verdict: combine(VERDICTS[verdict], learned, level, context, signals), signals, learned };
     },
     async loadModel(path = new URL("../extension/model.bin", import.meta.url)) {
       const file = await readFile(path);

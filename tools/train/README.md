@@ -104,7 +104,21 @@ the extension combines them with page signals.
 uvx modal run cuts.py --tag g12 --cuts=0.7,0,-0.85,-1.5,-2
 ```
 
+Those are the cut-offs of 0.4.0. The ones in `extension/src/model.ts` were chosen later by [the compass](../../docs/COMPASS.md), on
+posts left out of every step above. Posts in the pool are no use for that: the model is surer of them than of new ones.
+
 For an interrupted scoring job, rerun the same command with the same volume. Completed batches are reused.
 Training saves intermediate weights. Rerunning a training command starts training over.
 Keep the original volume to preserve the draw.
 Upstream data, the unseeded 2025 sample, file order and GPU arithmetic can change a fresh run.
+
+## Ordinary posts, for personal marks
+
+Each new model needs a new `extension/ordinary.bin`: how the model sees about 900 public posts, without their text. Dross uses it
+to keep one person's marks from changing how it reads everything else. Take a list of `{ "text": … }`, about half of it hard cases that
+readers called fine, a third ordinary posts, and the rest slop. None may be in the tests. From the repository root:
+
+```sh
+node tools/train/ordinary.mjs "$DATA/ordinary.json"
+npm run test:taste
+```

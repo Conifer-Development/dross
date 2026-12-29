@@ -14,17 +14,11 @@ model-index:
   - name: dross
     results:
       - task: { type: text-classification, name: Does this X post read like slop? }
-        dataset: { type: private, name: "1,200 public X posts from 2026, even draw" }
+        dataset: { type: private, name: "823 unseen public X posts from 2026, weighted" }
         metrics:
-          - { type: recall, value: 0.759, name: "Slop marked (Balanced)" }
-          - { type: false_positive_rate, value: 0.047, name: "Fine posts marked (Balanced)" }
-          - { type: roc_auc, value: 0.955 }
-      - task: { type: text-classification, name: Does this X post read like slop? }
-        dataset: { type: private, name: "1,200 public X posts from 2026, unseen authors, weighted" }
-        metrics:
-          - { type: recall, value: 0.793, name: "Slop marked (Balanced)" }
-          - { type: false_positive_rate, value: 0.039, name: "Fine posts marked (Balanced)" }
-          - { type: roc_auc, value: 0.932 }
+          - { type: recall, value: 0.857, name: "Slop marked (Balanced)" }
+          - { type: false_positive_rate, value: 0.113, name: "Fine posts marked (Balanced)" }
+          - { type: roc_auc, value: 0.926 }
 ---
 
 # Dross
@@ -64,28 +58,23 @@ names. A standard BERT tokenizer gives wrong scores. It reads the first 126 piec
 
 ## How well it works
 
-Two sets of 1,200 public English posts from 2026. Three AI readers (Opus, Astra and Neon) judged each post from its text, and
-two votes of three made it slop. Posts with one vote are left out. Neither set was used for training or for choosing
-cut-offs. Half of the posts are under about 220 characters.
+823 public English posts from 2026 that the model never learned from. Three AI readers (Opus, Astra and Neon) judged each from its text
+by [the compass](https://github.com/Conifer-Development/dross/blob/main/docs/COMPASS.md), and two votes of three made it slop. A
+"good" post is one where two readers saw no weakness. Half are under 245 characters.
 
-| Cut-off | Set | Slop marked | Fine posts marked |
+| Cut-off | Slop marked | Fine posts marked | Good posts marked |
 | --- | --- | --- | --- |
-| Relaxed, −0.85 | first | 65% | 2.0% |
-| | second | 69% | 2.1% |
-| **Balanced, −1.5** | first | **76%** | **4.7%** |
-| | second | **79%** | **3.9%** |
-| Strict, −2 | first | 82% | 7.9% |
-| | second | 88% | 6.5% |
+| Relaxed, 1 | 67% | 6.7% | 4.2% |
+| **Balanced, 0** | **86%** | **11%** | **6.6%** |
+| Strict, −0.85 | 88% | 20% | 14% |
 
-The first set holds 83 slop posts, so its figures can be about 9 points off either way. The second is weighted back to an
-ordinary mix, where about 8% of posts are slop. These are the model's own numbers, in the 8-bit form. The extension adds rules
-and does slightly better.
+The figures are weighted to an ordinary mix, mostly technology, where 10% is slop. For Balanced the true ones are probably between 75
+and 97% of slop and 4 and 10% of good posts. The cut-offs were chosen on 793 other unseen posts.
 
 ## Where it fails
 
-- **Technology posts.** It marks about 8% of the fine ones, twice the usual share. Launches and advice look like farming.
-- **Old tweets.** On tweets from before chatbots, the extension marks about 8%, nearly all of them because of this model. Of 45
-  marked ones, about 20 were mistakes, often short posts with a hashtag.
+- **Technology posts.** Launches, advice and product news look like farming. Most of its mistakes are there.
+- **Slop without a request in it.** Alarm, "this is insane" openers and secondhand business stories often get through.
 - **Posts under three words.** It learned from none that short. The extension doesn't ask it about those.
 - **Other languages and other sites.** It only learned from English posts on X.
 - **Whose judgment it is.** AI readers taught it and tested it, so it shares their taste. No human panel has checked it.
