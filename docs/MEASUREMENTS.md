@@ -1,6 +1,6 @@
 # Measurements
 
-Version 0.7.0, 28 December 2026. Its model on the device and cut-offs are those of 0.5.0. "Marked" counts removed posts too.
+Version 0.8.0, 29 December 2026. Its model on the device and cut-offs are those of 0.5.0. "Marked" counts removed posts too.
 
 ## How much slop Dross catches, and what it gets wrong
 
@@ -77,6 +77,22 @@ the text and the number of pictures. On the fourth set, adding quotes and up to 
 **What this doesn't show.** Opus and Neon also taught the large models, so these agree with their taste. No human has checked the
 verdicts. The newest posts are from July 2026, and an experiment showed that a judge gets worse on newer posts unless it learns from some. The small
 model learned from other posts by the authors of one of the four sets, which flatters it there. The large ones never saw those authors. Nothing here measures the newer X website, where a second look doesn't work yet.
+
+## Long posts
+
+**All tables above were measured on whole posts.** X shows about 280 characters and hides the rest behind "Show more". Until 0.8.0 Dross
+read only what X showed, so on the timeline it did worse than those tables. We read the same 608 long posts whole and cut the way X cuts
+them, with the model on the device, on Balanced:
+
+| Posts over 280 characters | Whole | Cut |
+|---|---|---|
+| Slop marked | 94% of 264 | 80% |
+| Slop removed | 74% | 46% |
+| Fine posts marked | 61% of 344 | 49% |
+
+These validation posts were picked because they are hard, so the shares are far from those of a real feed. Only the difference between the
+columns means something: reading everything finds more slop, and also marks more fine posts. Two AI readers agreed on every post here. The large
+models haven't been measured on cut posts. Of 216 posts from one real feed, 64 were cut.
 
 ## One real feed
 
@@ -181,7 +197,9 @@ file missing is refused, and the installed copy stays.
 - **Your own posts on the newer site.** Dross knows you from a menu link on the older site. It hasn't seen the newer site signed
   in, so there it may mark your own posts. "Allow" on one of them stops that.
 - **The For You and Following tabs on the newer site** are read by their order and role, as on its profile pages. That is untested.
-- **Long posts.** X cuts them at "Show more". Dross only sees the part on the page, so bait at the end is missed.
+- **Long posts, if X changes how it keeps them.** Dross reads the text behind "Show more" from what X has loaded. If it can't find it, it
+  reads the part on the page, as it did before 0.8.0, and misses bait at the end. It does the same
+  for a post X shows translated, because X keeps only the original in full.
 - **Posts from locked accounts** are recognized by X's lock sign, or by a repost button that is off. If neither can be read, the mark
   isn't sent. On X itself this is only checked for open accounts, on the newer site.
 - **Not tested:** 0.6.0 on X while signed in, Edge, Brave, Safari, Firefox for Android.

@@ -411,6 +411,13 @@ async function test({ name: browser, x, popup }, newer, inbox, judge) {
     for (const { method, url, headers } of judge.calls) {
       assert.deepEqual([method, url, headers.cookie, headers.referer], ["POST", "/v1/score", undefined, undefined]);
     }
+    // Of a long post the judge gets the start, and no character in halves.
+    await show({ posts: [post(833, "lengthy", LINES[16], { more: true, whole: `${LINES[16]} ${"🔥".repeat(3000)}` })] });
+    await until("the long post goes too", async () => sent().length === 4);
+    const long = sent()[3].text;
+    assert.ok(long.startsWith(`${LINES[16]} 🔥🔥`) && long.length > 1990 && long.length <= 2000 && long.endsWith("🔥"));
+    judge.calls.pop();
+    await show({ path: "/topic/status/800", posts });
     await press(1, "Not slop");
     assert.equal((await read())[1].note, "You marked this as not slop");
     await show({ posts: [post(831, "friend", maybe, { picture: true })] });
@@ -564,6 +571,21 @@ async function test({ name: browser, x, popup }, newer, inbox, judge) {
     const { following, search } = await popup.run(async () => (await chrome.storage.local.get("preferences")).preferences.surfaces);
     assert.deepEqual([following, search], [true, false]);
     await popup.run(() => Promise.all([["following", false], ["search", true]].map(([surface, on]) => chrome.runtime.sendMessage({ change: { surface, on } }))));
+  });
+
+  await step("reads the whole of a post that X cut short", async () => {
+    const whole = `${FINE}\n\n${SLOP} https://t.co/a1B2c3`;
+    const [slop, other, missing, translated] = await show({ posts: [post(75, "long", FINE, { more: true, whole }),
+      post(76, "long2", "Our neighbour lent us a ladder and we finally cleared the gutters.", { more: true, whole, held: "999" }), post(77, "long3", "The bus was late and it rained the whole way home.", { more: true }),
+      post(79, "long4", "My grandmother still bakes bread every Sunday morning.", { more: true, whole })] });
+    assert.equal(slop.visible, false);
+    assert.deepEqual([other, missing, translated], [plain, plain, plain], "another post's text, none, or one in another language changes nothing");
+    const [removed] = (await reports()).flatMap((tab) => tab.removed).filter(({ id }) => id === "75");
+    assert.equal(removed.text, `${FINE}\n\n${SLOP}`.slice(0, 200));
+    // "Show more" puts the rest on the page. The post still reads the same.
+    assert.equal((await show({ posts: [post(75, "long", whole)] }))[0].visible, false);
+    // A post that isn't cut has nothing to look up.
+    assert.deepEqual(await show({ posts: [post(78, "short", "The library stays open until nine on Thursdays now.", { whole })] }), [plain]);
   });
 
   await step("judges a post again when its text changes, and one shown twice only once each", async () => {
