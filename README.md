@@ -38,7 +38,7 @@ You can undo each mark, or forget all of them, in the popup. All of this happens
 text and link of each post you mark, and your verdict. Turning it off deletes what you sent. See [PRIVACY.md](PRIVACY.md).
 
 **A second look is optional.** If you run a Dross judge, enter its address in the popup and turn on "Ask a second time about
-unsure posts". There is no hosted judge yet. Your server gets unsure public posts, any public quote Dross can verify, a picture
+unsure posts". Conifer runs a small trial server by invitation only. Your server gets unsure public posts, any public quote Dross can verify, a picture
 count and up to five earlier public posts by the author from this tab. If it doesn't answer, the local decision stands.
 On 4,226 unseen posts a second look cut fine posts marked from 6.4% to 1.9%, and removed 75% of the slop instead of 57%. The server is in
 [judge](judge/README.md).
@@ -97,7 +97,7 @@ FIREFOX=/path/to/firefox npm test
 
 [tools/train](tools/train/README.md) makes `extension/model.bin`, using rented GPUs. The judged posts aren't in this repo,
 because they belong to their authors. [server](server/README.md) receives the marks people send. [tools/hub](tools/hub/README.md) is the model's Hugging Face page, for using it outside the
-browser.
+browser. The two large models behind the second look are at [charlesv11/dross-judge](https://huggingface.co/charlesv11/dross-judge).
 
 ## Read more
 

@@ -3,7 +3,8 @@
 Two large models that take a second look at posts the small model in the browser is unsure of. The extension asks this server only if
 the person turned that on and entered its address. Every request and answer is described below.
 
-**It isn't running anywhere, and its weights aren't published yet.** On posts neither had seen, a second look cut fine posts
+**The weights are on Hugging Face as [charlesv11/dross-judge](https://huggingface.co/charlesv11/dross-judge).** Conifer also runs
+[a small trial by invitation](#a-small-hosted-trial). On posts neither had seen, a second look cut fine posts
 marked from 6.4% to 1.9% and removed 75% of the slop instead of 57%. See [the measurements](../docs/MEASUREMENTS.md).
 
 ## The two models and their settings
@@ -59,28 +60,33 @@ Scores from another model, precision or prompt need new cut-offs.
 
 ## Local operation
 
-This is an inference service, **not** an X client. It doesn't fetch, store or return posts. Run a single process per replica and keep it on a trusted network. No hosted endpoint. Use a recent NVIDIA driver supporting the installed PyTorch CUDA build (tested lab runtime: Python 3.12, torch 2.16 / CUDA 13.2), Linux x86-64, a BF16-capable card with room for weights, merge and activations. For BF16 plan for 80 GB per large model, H200 for both on one GPU. For FP8 both fit one 80 GB H100; for 24 GB see the streaming option below. Each can also have its own visible CUDA index. Two indices do not automatically overlap inference.
+This is an inference service, **not** an X client. It doesn't fetch, store or return posts. Run a single process per replica and keep it on a trusted network. Use a recent NVIDIA driver supporting the installed PyTorch CUDA build (tested lab runtime: Python 3.12, torch 2.16 / CUDA 13.2), Linux x86-64, a BF16-capable card with room for weights, merge and activations. For BF16 plan for 80 GB per large model, H200 for both on one GPU. For FP8 both fit one 80 GB H100; for 24 GB see the streaming option below. Each can also have its own visible CUDA index. Two indices do not automatically overlap inference.
 
-You need your own **trained** Dross checkpoint(s); the public base alone is not a judge. Each needs:
+Get the trained adapters with `hf download charlesv11/dross-judge --local-dir weights`, which gives `weights/gemma` and `weights/qwen`.
+The public base alone is not a judge. Each model needs:
 
 * `adapter_config.json` and `adapter_model.safetensors` for the text backbone, plus `head.pt` (PyTorch state_dict of a single Linear(hidden_size, 1) with bias). Never use untrusted weights. Use matched tokenizer, base revision, head and adapter.
 * The complete local base snapshot including tokenizer. With the Hugging Face CLI, e.g. `hf download Qwen/Qwen3.8-27B --local-dir weights/qbase`. Likewise `google/gemma-4-31B` for the Gemma base control. Pin the revision you trained on. Base model cards: [Qwen](https://huggingface.co/Qwen/Qwen3.8-27B), [Gemma](https://huggingface.co/google/gemma-4-31B). Files must be readable by the service user. Don't mount your whole home, credentials or datasets.
 
-From this directory, with those files under `weights/q` and `weights/qbase`:
+From this directory, with one model's files under `weights/q` and `weights/qbase`:
 
 ```sh
 docker build -t dross-judge .
 docker run --rm --gpus all -p 127.0.0.1:8080:8080 \
   --mount type=bind,src="$PWD/weights",dst=/weights,readonly \
-  -e MODELS='[{"adapter":"/weights/q","base":"/weights/qbase"}]' dross-judge
+  -e HF_HUB_OFFLINE=0 -e MODELS='[{"adapter":"/weights/q","base":"/weights/qbase"}]' dross-judge
 ```
+
+On its first start transformers downloads four small helper packages from [kernels-community](https://huggingface.co/kernels-community)
+(`activation`, `einops`, `fla` and `mamba-ssm`), which is why the image goes online here. Without them it can't load the models. To stay offline, start it
+once online with `HF_HUB_CACHE` on a volume you keep, then set `HF_HUB_OFFLINE=1`.
 
 Or without Docker, in an isolated Python 3.12 environment:
 
 ```sh
 pip install -r requirements.txt
 export MODELS='[{"adapter":"weights/q","base":"weights/qbase"}]'
-HF_HUB_OFFLINE=1 python service.py
+python service.py
 ```
 
 Wait for warmup. Set JUDGE_URL to the private base URL on **your own host**, then from that host:
@@ -131,8 +137,23 @@ For **Qwen3.8 27B only**, the `stream_nf4` option builds a meta-device text mode
 docker build --build-arg ENGINE=nf4 -t dross-small .
 docker run --rm --gpus device=0 -p 127.0.0.1:8080:8080 \
   --mount type=bind,src="$PWD/weights",dst=/weights,readonly \
-  -e TOKENS=3072 -e MODELS='[{"adapter":"/weights/q","base":"/weights/qbase","precision":"stream_nf4"}]' dross-small
+  -e HF_HUB_OFFLINE=0 -e TOKENS=3072 -e MODELS='[{"adapter":"/weights/q","base":"/weights/qbase","precision":"stream_nf4"}]' dross-small
 ```
+
+## A small hosted trial
+
+[trial.py](trial.py) puts the judge on [Modal](https://modal.com) for a few invited people. It runs the PyTorch path in full precision on one H200.
+
+- **Each person has an address of their own**, `https://HOST/KEY`, to paste in the popup. [gate.py](gate.py) knows only the keys' SHA-256 and gives
+  each person the limits above. Anyone else gets a 404 and never starts the graphics card.
+- **The card is off until someone asks** and goes off again after five quiet minutes. Starting takes about four minutes. Until then the gate answers 503 and
+  Dross keeps its own verdict. Once on, 1 to 16 posts take 0.8 to 2 seconds, 3.4 at worst in 36 tries. Dross waits 4.
+- **It gives the measured scores.** On 300 validation posts sent through the public address, the typical difference from the lab was 0.003, and
+  one post changed sides at one of the three cut-offs.
+- **It can't run up a bill.** The gate stops asking after 4 hours a day or 20 hours in all, about $110. `python trial.py spent` shows the hours.
+- **Nothing is saved.** Requests to Modal's servers pass straight through, and neither program logs a post.
+
+`python trial.py` lists the commands.
 
 ## Optional standardized blend
 
