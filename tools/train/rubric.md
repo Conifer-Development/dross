@@ -1,5 +1,7 @@
 # Judging posts from X
 
+These are the rules the 0.4.0 model learned from. New judgments follow [the compass](../../docs/COMPASS.md).
+
 Your judgments test and train a small filter for people who say their feed is "riddled with slop and spam" and full
 of "engagement farms", and who "just want a good feed".
 

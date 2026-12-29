@@ -14,6 +14,8 @@ const manifest = {
   description: "Takes slop, spam and engagement farming out of your X feed. Runs on your device.",
   icons,
   permissions: ["storage"],
+  // Only requested for the host someone chooses for a second look.
+  optional_host_permissions: ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"],
   // Lets the background page start the engine, and nothing else.
   content_security_policy: { extension_pages: "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'" },
   action: { default_title: "Dross", default_popup: "popup.html", default_icon: icons },
@@ -30,7 +32,7 @@ const targets = {
   firefox: {
     background: { scripts: ["background.js"] },
     browser_specific_settings: {
-      gecko: { id: "dross@conifer.build", strict_min_version: "140.0", data_collection_permissions: { required: ["none"] } },
+      gecko: { id: "dross@conifer.build", strict_min_version: "140.0", data_collection_permissions: { required: ["none"], optional: ["websiteContent", "personalCommunications"] } },
       gecko_android: { strict_min_version: "142.0" },
     },
   },
@@ -48,7 +50,7 @@ for (const [name, extra] of Object.entries(targets)) {
     });
     await writeFile(`${out}/${entry}.js`, `(async () => {\n${outputFiles[0].text}})();\n`);
   }
-  for (const file of ["page.css", "popup.html", "popup.css", "model.bin"]) await cp(`extension/${file}`, `${out}/${file}`);
+  for (const file of ["page.css", "popup.html", "popup.css", "model.bin", "ordinary.bin"]) await cp(`extension/${file}`, `${out}/${file}`);
   for (const file of Object.values(icons)) await cp(`extension/${file}`, `${out}/${file}`);
   for (const file of ["LICENSE", "NOTICE"]) await cp(file, `${out}/${file}`);
   await writeFile(`${out}/manifest.json`, JSON.stringify({ ...manifest, ...extra }, null, 2) + "\n");

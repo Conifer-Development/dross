@@ -1,22 +1,31 @@
 # Dross
 
-An open source browser extension that labels or filters slop and spam on X. Read `docs/PLAN.md` first. The evidence is in
+An open source browser extension that labels or filters slop and spam on X. Read `docs/PLAN.md` first. `docs/COMPASS.md`
+says what counts as slop, and labels, rules and cut-offs follow it. The evidence is in
 `docs/RESEARCH.md` and the results are in `docs/MEASUREMENTS.md`.
 
 - `engine/`: the scorer, in Blood. The order of signals in `score.blood` must match `SIGNALS` in `extension/src/engine.ts`
   and `tools/engine.mjs`.
 - `extension/`: the page script and popup, in TypeScript. Only `page.ts` knows X's markup, for X's older and newer site.
+- `extension/src/taste.ts`: what one person's marks teach, on their device. `marks.ts` saves and sends them.
+- `server/`: receives the marks people chose to send. It has its own `package.json`.
+- `judge/`: the server for a second look, in Python, with two large models. `seen_format.py` builds the prompt their scores and
+  cut-offs were measured with: don't change what it does. Their scales are in `judge/README.md` and their cut-offs in `extension/src/model.ts`. New weights need both again.
 - `tests/`: installs Dross in Chromium and Firefox on a page built like each of X's sites. Its posts are made up.
 - `extension/src/model.ts`: the learned model and how it decides together with the signals. Scripts import this same file.
 - `tools/`: build, packing, release, training and measuring scripts. After changing phrases, points, features or the model,
   rerun `tools/measure.mjs` and update the table. A new `extension/model.bin` needs a new `tests/network.json`
-  from the same export, and new cut-offs in `model.ts`.
+  from the same export, new cut-offs in `model.ts`, and a new
+  `extension/ordinary.bin` from `tools/train/ordinary.mjs`.
 - `tools/hub/`: the model's Hugging Face page. `gather.py` puts the upload together. Keep its numbers equal to the model alone.
 
 ## Rules
 
 - Dross hides posts on the page. It never blocks, mutes, reports, likes or calls X's endpoints for the user.
-- Post text never leaves the device.
+- Send marks only for posts the person marked and only if they agreed to send marks.
+- Only with a separate yes to a second look may Dross send unsure posts to the chosen server, with a public quote, picture
+  count and up to five earlier public posts by that author from this tab. Never send names, handles or identifiers for this.
+- Never send direct messages, locked posts or posts whose visibility is unknown. `PRIVACY.md` says what is sent. Keep it true.
 - Every hidden post has a reason the user can see and undo.
 - Say "reads like slop", never "written by AI". The evidence doesn't support the second claim.
 - Only claim accuracy you measured on X posts. Give the share of good posts wrongly hidden and the post length.
@@ -49,6 +58,8 @@ Run builds, tests and browsers in a Boat sandbox, not on this computer. Docs: ht
 - Copy: `boat push "$id" .`
 - Run: `boat exec "$id" --cwd <folder> --timeout 100 "<command>"` (the default timeout is 30 s)
 - Check: `npm ci`, `npm run engine`, `npm run types`, `npm run build`, then `FIREFOX=<path> npm test`
+- Server: in `server/`, `npm ci`, `npm run types`, `npm test`
+- Judge: in `judge/`, `python -m pytest -q` (needs no weights or graphics card)
 - Installer: `npm run pack`, then `DROSS_SYSTEM_TEST=1 xvfb-run npm run test:install`, only in a sandbox. Install Google's own
   Chrome package first: Boat's "Google Chrome" is a Chromium build that reads Chromium's folder.
 - When done: `boat stop "$id"` or `boat delete "$id" --yes`

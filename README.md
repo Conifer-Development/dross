@@ -5,13 +5,13 @@
 Dross is the scum you skim off molten metal. This browser extension skims it off X.
 
 It scores each post on your device. Posts that read like slop, spam or engagement farming leave your feed, and the popup
-lists what went and why. Nothing you read is sent anywhere.
+lists what went and why. Nothing leaves your device unless you turn on sending marks or asking for a second look.
 
 - **Remove** (the default) takes clear cases off the page. Less certain ones fold into one line with a "Show" button.
 - **Fold** folds the clear cases and labels the rest.
 - **Label** hides nothing. It adds a line such as "Reads like slop · Hook opener, Engagement bait".
 
-It judges in two ways:
+On your device it judges in two ways:
 
 - **A small language model** has learned from real posts what slop looks like as a whole. It runs on your device, once per
   browser. It shows up as "Overall pattern".
@@ -19,12 +19,32 @@ It judges in two ways:
   question and greeting posts that collect far more replies than usual, follow trading, giveaways and sales pushes, "this
   changes everything" hype, copied posts, and replies that only praise or repeat the post.
 
-A post is only removed when the model is sure or the evidence agrees. "Allow" always leaves that account alone. The popup
-sets how strict Dross is and where it runs: For You, replies and search are on, Following and profiles are off.
+The model decides. Signals explain its choice, and only bait and copies can add to it. Lists, emoji and hype words mark nothing by
+themselves. [The compass](docs/COMPASS.md) says what counts as slop. "Allow" always leaves that account alone. The popup
+sets where it runs: For You, replies and search are on, Following and profiles are off.
 
-**How well it works:** on two sets of 1,200 real posts from 2026 that it hadn't learned from, Dross marked 77% and 81% of the
-slop, and 4 to 5% of the fine posts. It removed 54% and 56% of the slop, and about 1% of the fine posts. AI readers judged
-those posts, and half are under about 220 characters. Fine posts about technology get marked more often, about 8%. See
+## Make it yours
+
+Under every post there is a small tilted square. Press it to mark the post as slop. On a post Dross got wrong, choose "Not slop".
+
+- **That post** follows your word at once, and so do copies of it.
+- **Its author's other posts** lean a little your way.
+- **Posts of the same kind** follow once several marks have something in common. Dross checks itself first: it leaves out some of
+  your marks and only uses what it learned if that would have predicted them.
+
+You can undo each mark, or forget all of them, in the popup. All of this happens on your device.
+
+**Marks can train Dross for everyone.** After your first mark, Dross asks whether to send yours. If you say yes, it sends the
+text and link of each post you mark, and your verdict. Turning it off deletes what you sent. See [PRIVACY.md](PRIVACY.md).
+
+**A second look is optional.** If you run a Dross judge, enter its address in the popup and turn on "Ask a second time about
+unsure posts". There is no hosted judge yet. Your server gets unsure public posts, any public quote Dross can verify, a picture
+count and up to five earlier public posts by the author from this tab. If it doesn't answer, the local decision stands.
+On 4,226 unseen posts a second look cut fine posts marked from 6.4% to 1.9%, and removed 75% of the slop instead of 57%. The server is in
+[judge](judge/README.md).
+
+**How well it works:** on 823 posts from 2026 that it had never seen, half under 245 characters, the default setting marked 86% of the
+slop and 7% of the good posts. It removed 57% and 2%. AI readers judged those posts, not people, and real feeds are harder. See
 [the measurements](docs/MEASUREMENTS.md) for what that does and doesn't show. English only for now.
 
 The model makes the download about 28 MB.
@@ -73,15 +93,10 @@ FIREFOX=/path/to/firefox npm test
 
 `npm run test:install` checks the Linux installer. It changes system folders, so run it in a sandbox.
 
-## Help measure it
-
-Open the popup, then "Help measure Dross", and turn on the buttons. Each post gets "Slop" and "Fine". Your choices stay
-in the browser. Exporting makes a copy, and "Delete all" removes them.
-
 ## Train the model
 
 [tools/train](tools/train/README.md) makes `extension/model.bin`, using rented GPUs. The judged posts aren't in this repo,
-because they belong to their authors. [tools/hub](tools/hub/README.md) is the model's Hugging Face page, for using it outside the
+because they belong to their authors. [server](server/README.md) receives the marks people send. [tools/hub](tools/hub/README.md) is the model's Hugging Face page, for using it outside the
 browser.
 
 ## Read more
@@ -89,7 +104,7 @@ browser.
 - [Research](docs/RESEARCH.md): what exists, how X's own algorithm treats slop, and what detection can and can't do
 - [Plan](docs/PLAN.md): how Dross works and what comes next
 - [Measurements](docs/MEASUREMENTS.md): what has been measured, and what hasn't
-- [Releasing](docs/RELEASING.md), [changes](CHANGELOG.md) and [security](SECURITY.md)
+- [Releasing](docs/RELEASING.md), [changes](CHANGELOG.md), [privacy](PRIVACY.md) and [security](SECURITY.md)
 
 ## License
 

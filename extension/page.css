@@ -2,3 +2,4 @@
    disappear without any script. Chrome keeps the file, and the script tidies up. */
 [data-dross-hidden] { display: none !important; }
 dross-note { display: block; }
+dross-mark { display: inline-flex; }
