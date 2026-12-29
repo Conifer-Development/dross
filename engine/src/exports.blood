@@ -28,10 +28,16 @@ pub fn export_fingerprint(post: [u8]) -> u64 {
 @export("dross_distance")
 pub fn export_distance(a: u64, b: u64) -> u32 { distance(a, b) }
 
-/// How many weights `dross_network` expects.
-@export("dross_network_size")
-pub fn export_network_size(layers: u32) -> u32 { network_size(layers.to_u64()).to_u32() }
+/// How many whole-number weights, then how many other numbers, `dross_network` expects.
+@export("dross_network_weights")
+pub fn export_network_weights(layers: u32, width: u32) -> u32 { network_weights(layers.to_u64(), width.to_u64()).to_u32() }
+
+@export("dross_network_floats")
+pub fn export_network_floats(layers: u32, width: u32) -> u32 { network_floats(layers.to_u64(), width.to_u64()).to_u32() }
 
 /// What the learned model makes of a post. See `network.blood`.
 @export("dross_network")
-pub fn export_network(weights: [f32], mut pieces: [f32], layers: u32) -> f32 { run_network(weights, mut pieces, layers.to_u64()) }
+pub fn export_network(weights: [i16], floats: [f32], mut pieces: [f32], mut kind: [f32],
+                      layers: u32, width: u32, heads: u32, first: u32, end: u32) -> f32 needs { Matrix } {
+    run_network(weights, floats, mut pieces, mut kind, layers.to_u64(), width.to_u64(), heads.to_u64(), first.to_u64(), end.to_u64())
+}

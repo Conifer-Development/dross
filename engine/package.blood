@@ -3,5 +3,5 @@ Package {
     version: "0.4.0"
     toolchain: "0.0.23"
     src: "src"
-    ffi: Ffi { symbols: ["dross_score", "dross_echoes", "dross_fingerprint", "dross_distance", "dross_network", "dross_network_size"] }
+    ffi: Ffi { symbols: ["dross_dense", "dross_score", "dross_echoes", "dross_fingerprint", "dross_distance", "dross_network", "dross_network_weights", "dross_network_floats"], common: Link { c_sources: ["dense.c"], c_flags: ["-O3"] } }
 }

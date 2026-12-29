@@ -13,8 +13,8 @@ from transformers import AutoModelForSequenceClassification
 from pieces import read
 
 # Cut-offs the browser extension uses, chosen on posts that neither training nor the tests used.
-MARK = {"relaxed": -0.85, "balanced": -1.5, "strict": -2.0}
-REMOVE = {"relaxed": 0.7, "balanced": 0.0, "strict": -0.85}
+MARK = {"relaxed": 1.0, "balanced": 0.0, "strict": -0.85}
+REMOVE = {"relaxed": 2.5, "balanced": 2.0, "strict": 1.0}
 
 
 class Dross:

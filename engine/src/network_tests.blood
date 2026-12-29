@@ -1,29 +1,69 @@
 // `tests/network.mjs` compares the whole network with the one it was trained as. These check its parts.
 namespace dross
 
+priv const WIDTH: u64 = 384
+priv const INNER: u64 = 1536
+
 priv fn close(a: f32, b: f32) -> bool { std.f32.max(a - b, b - a) < 0.0001 }
 
 test "a dense layer multiplies each row by the weights and adds the shifts" {
-    // Two inputs, 16 outputs: output i is x0 * i + x1 * 2 + 0.5.
-    let w: Vec<f32> = []
-    for i in 0..GROUP { w.push(i.to_f32()) }
-    for _i in 0..GROUP { w.push(2.0) }
-    for _i in 0..GROUP { w.push(0.5) }
-    let x: Vec<f32> = [3.0, 1.0, -1.0, 4.0]
-    let out = zeros(2 * GROUP)
-    dense(w[..], x[..], mut out[..], 2)
-    assert close(out[0], 2.5)
-    assert close(out[5], 17.5)
-    assert close(out[GROUP], 8.5)
-    assert close(out[GROUP + 15], -6.5)
+    provide { Matrix } {
+        // Two inputs, 16 outputs, 3 rows: output i is x0 * i + x1 * 2 + 0.5, with weights stored in halves.
+        let w: Vec<i16> = []
+        for i in 0..GROUP {
+            w.push(i.to_i16() * 2)
+            w.push(4)
+        }
+        let f: Vec<f32> = Vec.filled(2 * GROUP, 0.5)
+        let x: Vec<i16> = [3, 1, -1, 4, 10, 0]
+        let sizes: Vec<f32> = [1.0, 1.0, 0.1]
+        let out = zeros(3 * GROUP)
+        dense(w[..], f[..], x[..], sizes[..], mut out[..])
+        assert close(out[0], 2.5)
+        assert close(out[5], 17.5)
+        assert close(out[GROUP], 8.5)
+        assert close(out[GROUP + 15], -6.5)
+        assert close(out[2 * GROUP + 15], 15.5)
+    }
+}
+
+test "a row turned into whole numbers keeps its values" {
+    let x: Vec<f32> = [0.5, -2.0, 1.25, 0.0, 0.0, 0.0, 0.0, 0.0]
+    let whole: Vec<i16> = Vec.filled(8, 7)
+    let sizes = zeros(2)
+    round_rows(x[..], 4, mut whole[..], mut sizes[..])
+    assert whole[1] == -10000
+    for i in 0..4 { assert close(whole[i].to_f32() * sizes[0], x[i]) }
+    for i in 4..8 { assert whole[i] == 0 }
+}
+
+test "the original model dot product fits a signed i32" {
+    provide { Matrix } {
+        let w: Vec<i16> = Vec.filled(INNER * GROUP, -128)
+        let f: Vec<f32> = Vec.filled(2 * GROUP, 1.0)
+        let x: Vec<i16> = Vec.filled(INNER, -10000)
+        let sizes: Vec<f32> = [1.0]
+        let out = zeros(GROUP)
+        dense(w[..], f[..], x[..], sizes[..], mut out[..])
+        assert out[0] > 1900000000.0
+        assert out[15] > 1900000000.0
+    }
+}
+
+test "the curve from the table is the curve itself" {
+    let points = gelu_table()
+    let x: Vec<f32> = [-100.0, -6.0, -5.999, -0.7512, 0.0, 0.0013, 1.234, 5.9999, 6.0, 80.0]
+    let bent = x.clone()
+    bend(points[..], mut bent[..])
+    for i in 0..x.len() { assert std.f32.abs(bent[i] - gelu(x[i])) < 0.00001 }
 }
 
 test "normalizing gives each row an average of 0 and a spread of 1" {
     let x = zeros(2 * WIDTH)
     for i in 0..2 * WIDTH { x[i] = (i % 7).to_f32() * 3.0 - 2.0 }
-    let ones: Vec<f32> = Vec.filled(WIDTH, 1.0)
-    let none = zeros(WIDTH)
-    normalize(ones[..], none[..], mut x[..])
+    let f = zeros(2 * WIDTH)
+    for i in 0..WIDTH { f[i] = 1.0 }
+    normalize(f[..], mut x[..])
     let sum: f32 = 0.0
     let squares: f32 = 0.0
     for i in WIDTH..2 * WIDTH {
@@ -41,22 +81,46 @@ test "pieces that ask alike gather the average" {
     for i in 0..n { v[i] = (i / WIDTH).to_f32() }
     let out = zeros(n)
     let shares = zeros(3)
-    attend(q[..], q[..], v[..], mut out[..], mut shares[..])
+    attend(12, WIDTH, q[..], q[..], v[..], mut out[..], mut shares[..])
     assert close(out[0], 1.0)
     assert close(out[n - 1], 1.0)
 }
 
 test "a network without weights gives its last shift" {
-    let w = zeros(network_size(2))
-    w[network_size(2) - 1] = 0.25
-    let x: Vec<f32> = Vec.filled(4 * WIDTH, 0.1)
-    assert close(run_network(w[..], mut x[..], 2), 0.25)
+    provide { Matrix } {
+        let w: Vec<i16> = Vec.filled(network_weights(2, WIDTH), 0)
+        let f = zeros(network_floats(2, WIDTH))
+        f[network_floats(2, WIDTH) - 1] = 0.25
+        let x: Vec<f32> = Vec.filled(4 * WIDTH, 0.1)
+        let kind = zeros(WIDTH)
+        assert close(run_network(w[..], f[..], mut x[..], mut kind[..], 2, WIDTH, 12, 0, 2), 0.25)
+    }
 }
 
 test "sizes that don't fit give 0" {
-    let w = zeros(10)
-    let x = zeros(WIDTH)
-    let none = zeros(0)
-    assert run_network(w[..], mut x[..], 2) == 0.0
-    assert run_network(w[..], mut none[..], 2) == 0.0
+    provide { Matrix } {
+        let w: Vec<i16> = Vec.filled(10, 0)
+        let f = zeros(10)
+        let x = zeros(WIDTH)
+        let kind = zeros(WIDTH)
+        let none = zeros(0)
+        assert run_network(w[..], f[..], mut x[..], mut kind[..], 2, WIDTH, 12, 0, 2) == 0.0
+        assert run_network(w[..], f[..], mut none[..], mut kind[..], 2, WIDTH, 12, 0, 2) == 0.0
+    }
+}
+
+test "the widest feed forward dot product fits a signed i32" {
+    provide { Matrix } {
+        let n: u64 = 3072
+        let row: Vec<f32> = Vec.filled(n, 0.0 - 5400.0)
+        let x: Vec<i16> = Vec.filled(n, 0)
+        let sizes = zeros(1)
+        round_rows(row[..], n, mut x[..], mut sizes[..])
+        assert x[0] == -5400
+        let w: Vec<i16> = Vec.filled(n * GROUP, -128)
+        let f: Vec<f32> = Vec.filled(2 * GROUP, 1.0)
+        let out = zeros(GROUP)
+        dense(w[..], f[..], x[..], sizes[..], mut out[..])
+        assert out[0] == 2123366400.0
+    }
 }
