@@ -13,6 +13,9 @@ const LIKES = '[data-testid="like"], [data-testid="unlike"], [data-engagement-ac
 /** X shows a lock beside the name of an account only its followers can read, and nobody can repost it. */
 const LOCK = '[data-testid="icon-lock"]';
 const REPOST = '[data-testid="retweet"], [data-testid="unretweet"], [data-engagement-action="retweet"], [data-engagement-action="unretweet"]';
+const SHOW_MORE = '[data-testid="tweet-text-show-more-link"]';
+/** How page.ts asks whole.ts for a text, and hears back. Events reach the other script at once. */
+export const ASK = "dross-whole", ANSWER = "dross-whole-text";
 /** Everything in a post whose words or numbers Dross uses. */
 const READ = `${TEXT}, ${REPLIES}, ${LIKES}`;
 
@@ -33,8 +36,35 @@ export function readPost(article: Element): Post | undefined {
   const match = addressOf(article)?.match(/^\/([A-Za-z0-9_]+)\/status\/(\d+)/);
   const body = article.querySelector(TEXT);
   if (!match || !body || isQuoted(body, article)) return undefined;
-  const text = readText(body).trim();
+  const shown = readText(body).trim();
+  const whole = readWhole(article, body, match[2]!);
+  // X shows some posts translated and keeps the original. Then the part on the page is the one people read.
+  const text = whole && letters(whole).startsWith(letters(shown).slice(0, 20)) ? whole : shown;
   return text ? { id: match[2]!, author: match[1]!.toLowerCase(), text, replyHeavy: isReplyHeavy(article), open: isOpen(article) } : undefined;
+}
+
+const letters = (text: string) => text.replace(/[^\p{L}\p{N}]/gu, "");
+
+/** Whole texts by post. Kept, so that a post reads the same after someone presses "Show more". */
+const wholes = new Map<string, string>();
+const WHOLES = 1000;
+
+/** The whole text of a post X cut short, if whole.ts finds it. Without the short links, which X shows as something else. */
+function readWhole(article: Element, body: Element, id: string): string | undefined {
+  const known = wholes.get(id);
+  if (known) return known;
+  // The newer site puts the button beside the text, in the box that has the language.
+  const cut = [...article.querySelectorAll(SHOW_MORE)].some((button) => !isQuoted(button, article)) || body.closest("div[lang]")?.querySelector("button");
+  if (!cut) return undefined;
+  let whole: string | undefined;
+  const hear = (event: Event) => { whole = String((event as CustomEvent).detail).replace(/\s*https?:\/\/t\.co\/\w+/g, "").trim(); };
+  body.addEventListener(ANSWER, hear);
+  body.dispatchEvent(new CustomEvent(ASK, { bubbles: true, detail: id }));
+  body.removeEventListener(ANSWER, hear);
+  if (!whole) return undefined;
+  if (wholes.size >= WHOLES) wholes.delete(wholes.keys().next().value!);
+  wholes.set(id, whole);
+  return whole;
 }
 
 function isOpen(article: Element): boolean {

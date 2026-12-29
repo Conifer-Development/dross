@@ -70,5 +70,5 @@ An extension can't change X's own phone apps.
 5. **Stores.** Submit to the Chrome and Firefox stores. That brings one-click installs and automatic updates to Windows, Mac
    and Firefox.
 
-Ideas not built: one account flooding the feed, reposted clips, slop inside quoted posts, text behind "Show more", and X's
+Ideas not built: one account flooding the feed, reposted clips, slop inside quoted posts, and X's
 own ads.

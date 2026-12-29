@@ -16,6 +16,11 @@ export function trim<T>(map: Map<string, T>, limit: number, onPage: ReadonlySet<
   }
 }
 
+/** The start of a text. An emoji counts as two and stays whole. */
+export function cut(text: string, most: number): string {
+  return text.slice(0, most).replace(/[\ud800-\udbff]$/, "");
+}
+
 const keyOf = (post: Post) => `${post.id}|${post.text}`;
 
 export class Memory {

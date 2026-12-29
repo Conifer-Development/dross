@@ -96,6 +96,7 @@ chrome.runtime.onInstalled.addListener(async () => {
     if (id === undefined) continue;
     const target = { tabId: id };
     await chrome.scripting.insertCSS({ target, files: ["page.css"] })
+      .then(() => chrome.scripting.executeScript({ target, files: ["whole.js"], world: "MAIN" }))
       .then(() => chrome.scripting.executeScript({ target, files: ["content.js"] })).catch(() => undefined);
   }
 });

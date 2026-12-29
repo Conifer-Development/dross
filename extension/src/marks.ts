@@ -1,6 +1,7 @@
 // Runs in the background page: saves changes, learns from marks, and sends them to the people who make Dross if the person
 // agreed. Each of the three waits for its own turn, so that two tabs can't undo each other's changes and a slow connection
 // holds up nothing.
+import { cut } from "./memory";
 import type { Network, Reading } from "./network.ts";
 import { readMarks, readSettings, type Change, type Mark, type Marks, type Settings } from "./settings";
 import { Learner, MOST_LESSONS } from "./taste.ts";
@@ -169,7 +170,7 @@ async function pack() {
   return { waiting, body: { sender, version, marks: waiting.map(([post]) => {
     const mark = marks[post];
     if (!mark) return { post, slop: null };
-    return { post, slop: mark.slop, text: mark.text.slice(0, MOST_TEXT), reply: mark.reply, score: all[post]?.score ?? null };
+    return { post, slop: mark.slop, text: cut(mark.text, MOST_TEXT), reply: mark.reply, score: all[post]?.score ?? null };
   }) } };
 }
 
