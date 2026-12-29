@@ -1,6 +1,6 @@
 // Calls the scoring engine. The numbers here match `engine/src/score.blood`.
 import wasm from "../../build/dross.wasm";
-import { combine, type Verdict } from "./model";
+import { BALANCED, combine, type Verdict } from "./model";
 import type { NetworkExports } from "./network.ts";
 
 /** What people see for each signal, in bit order. */
@@ -39,6 +39,8 @@ export const CONTEXT = { reply: 1, copied: 2, repeatAuthor: 4, echo: 8, replyHea
 
 /** What people see when the learned model marks a post that the signals alone would not. */
 export const LEARNED = "Overall pattern";
+/** What people see when it was their own marks that made the difference. */
+export const TAUGHT = "Like posts you marked";
 
 export interface Result {
   verdict: Verdict;
@@ -58,6 +60,7 @@ interface Exports extends NetworkExports {
 /** Fingerprints this close are copies. Measured with `tools/copies.mjs`; see docs/MEASUREMENTS.md. */
 const COPY_DISTANCE = 8;
 const VERDICTS: Verdict[] = ["fine", "borderline", "strong"];
+const rank = (verdict: Verdict) => VERDICTS.indexOf(verdict);
 
 /** Starts the engine. */
 export async function start(): Promise<Exports> {
@@ -74,15 +77,17 @@ export class Engine {
     return new Engine(await start());
   }
 
-  /** `learned` is what the model makes of the post, or missing when it couldn't run. */
-  score(text: string, context: number, level: number, learned: number | undefined): Result {
-    const r = this.withText(text, (at, size) => this.wasm.dross_score(at, size, context, 0, level)) >>> 0;
+  /** `learned` is what the model makes of the post, or missing when it couldn't run. `lean` is what the person's marks add. */
+  score(text: string, context: number, learned: number | undefined, lean: number): Result {
+    const r = this.withText(text, (at, size) => this.wasm.dross_score(at, size, context, 0, BALANCED)) >>> 0;
     const rules = VERDICTS[(r >>> 8) & 3] ?? "fine";
-    const verdict = combine(rules, learned, level, (context & ~CONTEXT.reply) !== 0);
     const signals = r >>> 10;
+    const alone = combine(rules, learned, BALANCED, context, signals);
+    const verdict = combine(rules, learned, BALANCED, context, signals, lean);
     const reasons: string[] = SIGNALS.filter((_, bit) => (signals >> bit) & 1);
     // Naming only a weak signal would hide what decided it.
-    if (VERDICTS.indexOf(verdict) > VERDICTS.indexOf(rules)) reasons.push(LEARNED);
+    if (rank(verdict) > rank(alone)) reasons.push(TAUGHT);
+    else if (rank(verdict) > rank(rules)) reasons.push(LEARNED);
     return { verdict, kind: reasons.every((reason) => SPAM.has(reason)) ? "spam" : "slop", reasons };
   }
 

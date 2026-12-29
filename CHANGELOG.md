@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.7.0 (not released)
+
+- **Ask for a second look.** If you run a Dross judge, you can send it unsure public posts and up to five earlier public
+  posts by the same author. This starts off and is separate from sending marks. There is no hosted judge yet.
+
+## 0.6.0 (not released)
+
+- **Mark posts yourself.** Press the tilted square under a post to call it slop, or "Not slop" on one Dross got wrong. That post
+  and copies of it follow your word at once, and its author's other posts lean your way.
+- **Dross learns your taste.** When several of your marks have something in common, it judges other posts of that kind your way too.
+  This happens on your device, and you can undo any mark.
+- **Help train it, if you like.** Dross asks once whether to send your marks. It never sends anything else you read, or posts from
+  locked accounts. Turning it off deletes what you sent.
+- **A simpler popup.** It shows what each cleaned-up post said, with "Show" and "Not slop" next to it. Dross now has an on/off
+  switch, and "Balanced" is the only strictness.
+
+## 0.5.0 (not released)
+
+- **Marks a third as many good posts.** Balanced marked 20% of them on posts it hadn't seen, and now marks 7%. It still catches 86% of
+  the slop there, down from 91%.
+- **How a post looks no longer counts against it.** Lists, emoji, hype words and one-line paragraphs only appear as reasons.
+- **Every setting is gentler.** Balanced is the one to use. Strict catches hardly more slop and marks twice as many good posts.
+- **About twice as fast, with half the memory.** The posts on your screen are read first.
+
+
 ## 0.4.0 (not released)
 
 - **Catches far more.** A new model, taught by a large language model on posts from 2026, reads each post on your device. On

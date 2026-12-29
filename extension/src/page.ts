@@ -5,11 +5,14 @@
 import type { Surface } from "./settings";
 
 /** On the newer site a quoted post has the same mark, inside the post that quotes it. */
-export const POST = 'article[data-testid="tweet"], [data-navigation-stop]:not([data-navigation-stop] *)';
+export const POST = 'article[data-testid="tweet"]:not(article article), [data-navigation-stop]:not([data-navigation-stop] *)';
 /** The text of a post. The newer site gives it an id in lists, and only a language on the post's own page. */
 const TEXT = '[data-testid="tweetText"], [id$="-text"], [data-navigation-stop]:not([role="article"]) div[lang]';
 const REPLIES = '[data-testid="reply"], [data-engagement-action="reply"]';
 const LIKES = '[data-testid="like"], [data-testid="unlike"], [data-engagement-action="like"], [data-engagement-action="unlike"]';
+/** X shows a lock beside the name of an account only its followers can read, and nobody can repost it. */
+const LOCK = '[data-testid="icon-lock"]';
+const REPOST = '[data-testid="retweet"], [data-testid="unretweet"], [data-engagement-action="retweet"], [data-engagement-action="unretweet"]';
 /** Everything in a post whose words or numbers Dross uses. */
 const READ = `${TEXT}, ${REPLIES}, ${LIKES}`;
 
@@ -20,15 +23,51 @@ export interface Post {
   text: string;
   /** Whether it has nearly as many replies as likes, or more. */
   replyHeavy: boolean;
+  /** Whether anyone can read it. When Dross can't tell, no. */
+  open: boolean;
 }
 
 /** `undefined` when any part is missing. A post Dross can't read is a post it leaves alone. */
 export function readPost(article: Element): Post | undefined {
+  if (inMessages(article)) return undefined;
   const match = addressOf(article)?.match(/^\/([A-Za-z0-9_]+)\/status\/(\d+)/);
   const body = article.querySelector(TEXT);
   if (!match || !body || isQuoted(body, article)) return undefined;
   const text = readText(body).trim();
-  return text ? { id: match[2]!, author: match[1]!.toLowerCase(), text, replyHeavy: isReplyHeavy(article) } : undefined;
+  return text ? { id: match[2]!, author: match[1]!.toLowerCase(), text, replyHeavy: isReplyHeavy(article), open: isOpen(article) } : undefined;
+}
+
+function isOpen(article: Element): boolean {
+  const own = (selector: string) => [...article.querySelectorAll(selector)].find((part) => !isQuoted(part, article));
+  const repost = own(REPOST);
+  if (own(LOCK) || !repost) return false;
+  const button = repost.closest("button") ?? repost.querySelector("button");
+  return !!button && article.contains(button) && !button.closest(':disabled, [aria-disabled="true"]') && !repost.closest('[aria-disabled="true"]');
+}
+
+/** A post embedded in a conversation isn't part of the feed. */
+function inMessages(article: Element): boolean {
+  return /^\/(?:i\/)?(?:messages|chat)(?:\/|$)/i.test(location.pathname)
+    || !!article.closest('[data-testid="DMDrawer"], [data-testid="conversation"], [data-testid="messageEntry"]');
+}
+
+const QUOTE = 'div[role="link"], article article, [data-navigation-stop] [data-navigation-stop]';
+
+/** A quote must have its own working repost button. Most quote cards don't. */
+export function surroundings(article: Element): { quote?: Post; pictures?: number } {
+  const box = article.querySelector(QUOTE);
+  const quote = box ? readPost(box.querySelector("article") ?? box) : undefined;
+  const photos = article.querySelectorAll('[data-testid="tweetPhoto"] img, img[src*="pbs.twimg.com/media/"]');
+  const count = [...photos].filter((photo) => !isQuoted(photo, article)).length;
+  return { quote: quote?.open ? quote : undefined, pictures: count ? Math.min(4, count) : undefined };
+}
+
+/** Puts Dross's button at the end of the post's own row: reply, repost, like. */
+export function placeButton(article: Element, button: HTMLElement): void {
+  const replies = [...article.querySelectorAll(REPLIES)].find((part) => !isQuoted(part, article));
+  // The newer site's row already reaches past the text, so its last icon lines up. On the older site the button has to.
+  if (replies?.matches('[data-testid="reply"]')) button.style.marginRight = "-8px";
+  replies?.closest('[role="group"]')?.append(button);
 }
 
 /** Ordinary posts get several likes for each reply. Posts that farm replies get one or two. */
@@ -49,8 +88,8 @@ function readCount(button: Element | null): number | undefined {
 
 /** X puts a quoted post in a clickable box inside the article, or in an article of its own inside it. */
 function isQuoted(part: Element, article: Element): boolean {
-  const box = part.closest('div[role="link"], article article');
-  return box !== null && article.contains(box);
+  const box = part.closest(QUOTE);
+  return box !== null && box !== article && article.contains(box);
 }
 
 /** The post's own address. A quoted post has one too, which would name the wrong author. */
@@ -65,7 +104,7 @@ function readText(node: Node): string {
   if (node instanceof HTMLImageElement) return node.alt;
   if (node instanceof HTMLBRElement) return "\n";
   // "Show more"
-  if (node instanceof HTMLButtonElement) return "";
+  if (node instanceof HTMLButtonElement || (node instanceof Element && node.matches(QUOTE))) return "";
   let out = "";
   for (const child of node.childNodes) out += readText(child);
   return out;
@@ -89,7 +128,7 @@ export function contentOf(article: Element): Element {
 }
 
 /** The attributes that can change which post an article shows, whether it is one, what it says, or which tab is open. */
-export const ATTRIBUTES = ["aria-selected", "data-testid", "data-navigation-stop", "data-href", "href", "alt"];
+export const ATTRIBUTES = ["aria-selected", "data-testid", "data-navigation-stop", "data-href", "href", "alt", "disabled", "aria-disabled", "data-engagement-action"];
 
 /** Whether a change to the page can matter. Players and timers change all the time, and so do our notes. */
 export function matters(change: MutationRecord): boolean {
@@ -97,7 +136,7 @@ export function matters(change: MutationRecord): boolean {
     return !["href", "alt"].includes(change.attributeName!) || (change.target as Element).closest(POST) !== null;
   }
   if (change.type === "characterData") return change.target.parentElement?.closest(READ) != null;
-  return [...change.addedNodes, ...change.removedNodes].some((node) => node instanceof Element && node.localName !== "dross-note")
+  return [...change.addedNodes, ...change.removedNodes].some((node) => node instanceof Element && !node.localName.startsWith("dross-"))
     || (change.target as Element).closest?.(READ) != null;
 }
 
@@ -112,6 +151,11 @@ export function surface(): Surface {
   }
   if (focusedId()) return "replies";
   return path === "/search" ? "search" : "elsewhere";
+}
+
+/** Whether X says which tab of the home page is open. `surface` takes For You when it can't tell, which is fine for reading. */
+export function knowsTab(): boolean {
+  return location.pathname !== "/home" || document.querySelector('main [role="tablist"] [role="tab"][aria-selected="true"]') !== null;
 }
 
 export function ownHandle(): string | undefined {
