@@ -7,6 +7,7 @@ says what counts as slop, and labels, rules and cut-offs follow it. The evidence
 - `engine/`: the scorer, in Blood. The order of signals in `score.blood` must match `SIGNALS` in `extension/src/engine.ts`
   and `tools/engine.mjs`.
 - `extension/`: the page script and popup, in TypeScript. Only `page.ts` knows X's markup, for X's older and newer site.
+  `whole.ts` runs among X's own scripts and only reads the text X cut at "Show more", which X has already loaded.
 - `extension/src/taste.ts`: what one person's marks teach, on their device. `marks.ts` saves and sends them.
 - `server/`: receives the marks people chose to send. It has its own `package.json`.
 - `judge/`: the server for a second look, in Python, with two large models. `seen_format.py` builds the prompt their scores and

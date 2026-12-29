@@ -19,7 +19,11 @@ const manifest = {
   // Lets the background page start the engine, and nothing else.
   content_security_policy: { extension_pages: "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'" },
   action: { default_title: "Dross", default_popup: "popup.html", default_icon: icons },
-  content_scripts: [{ matches: PAGES, js: ["content.js"], css: ["page.css"], run_at: "document_idle" }],
+  content_scripts: [
+    // Among X's own scripts, to read the whole text of a post X cut short. It has no access to the extension.
+    { matches: PAGES, js: ["whole.js"], run_at: "document_idle", world: "MAIN" },
+    { matches: PAGES, js: ["content.js"], css: ["page.css"], run_at: "document_idle" },
+  ],
 };
 const targets = {
   chrome: {
@@ -43,7 +47,7 @@ for (const [name, extra] of Object.entries(targets)) {
   const out = `dist/${name}`;
   await mkdir(`${out}/icons`, { recursive: true });
   // Content scripts can't be modules, so each file is one function that may wait.
-  for (const entry of ["background", "content", "popup"]) {
+  for (const entry of ["background", "content", "popup", "whole"]) {
     const { outputFiles } = await build({
       entryPoints: [`extension/src/${entry}.ts`], bundle: true, format: "esm", target: "es2022",
       loader: { ".wasm": "binary" }, write: false,

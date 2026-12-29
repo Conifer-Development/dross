@@ -18,7 +18,7 @@ posts, accounts you allow, posts you marked and copies it recognizes. It never s
 If it can't tell whether a post is public, or which account is yours, it sends nothing. On X's newer website it can't tell which
 account is yours yet, so a second look does nothing there.
 
-The server gets the post's text. It can also get the text of a public quote, a picture count and up to five earlier public
+The server gets the first 2,000 characters of the post's text, including the part X hides behind "Show more". It can also get the text of a public quote, a picture count and up to five earlier public
 posts by the same author that X showed in this tab while the switch was on. Dross sends no pictures, author names, account
 handles, post numbers, cookies or version. In the text, every @mention becomes "@someone", and links to X are left out. The words
 themselves can still give someone away. As with any website, the server sees your internet address and which browser you use.
@@ -34,7 +34,7 @@ close the tab. It never saves these requests to disk.
 After your first mark, Dross asks once whether to send your marks. The answer is no until you say yes. You can change it in the
 popup at any time. For each post you mark, Dross then sends:
 
-- the post's text and its number on X, which leads to the post and its author
+- up to 4,000 characters of the post's text, including the part behind "Show more", and its number on X, which leads to the post and its author
 - your verdict: slop or not slop
 - whether it is a reply, and the score the model gave it
 - the version of Dross, and a random code made for your copy

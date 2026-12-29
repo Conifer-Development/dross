@@ -2,7 +2,7 @@
 import { CONTEXT, Engine, TAUGHT, type Result } from "./engine";
 import type { Question } from "./judge";
 import { secondVerdict, UNSURE } from "./model";
-import { Memory, trim } from "./memory";
+import { cut, Memory, trim } from "./memory";
 import type { Reading } from "./network.ts";
 import { createButton, createNote, type Note } from "./note";
 import { ATTRIBUTES, contentOf, focusedId, isOpened, knowsTab, matters, ownHandle, placeButton, POST, readPost, surface, surroundings, type Post } from "./page";
@@ -39,11 +39,11 @@ interface Look {
   score?: number;
 }
 
-/** What may leave the device: names become "@someone" and links to X go. The judge counts UTF-8 bytes. */
-function words(text: string, limit: number): string | undefined {
+/** What may leave the device: names become "@someone", links to X go, and little more than the judge reads. */
+function words(text: string, most: number): string | undefined {
   const clean = text.replace(/(?<!\w|\w[.-])(?:https?:\/\/)?(?:[a-z0-9-]+\.)*(?:(?:x|twitter)\.com|t\.co)\.?(?::\d+)?[/?#][\w\-.~:/?#@!$&'*+,;=%…]*/gi, "")
     .replace(/[@\uFF20]\w+/g, "@someone").trim();
-  return clean && new TextEncoder().encode(clean).length <= limit ? clean : undefined;
+  return cut(clean, most).trim() || undefined;
 }
 
 interface Drawn {
@@ -226,7 +226,7 @@ class Dross {
   }
 
   private report(): Report {
-    const removed = [...this.removed].map(([id, { post, reasons }]) => ({ id, author: post.author, text: post.text.slice(0, 200), reasons })).reverse();
+    const removed = [...this.removed].map(([id, { post, reasons }]) => ({ id, author: post.author, text: cut(post.text, 200), reasons })).reverse();
     return { read: this.read.size, waiting: this.questions.size, labelled: this.labelled.size, removed };
   }
 
@@ -450,12 +450,12 @@ class Dross {
   }
 
   private secondLook(article: Element, post: Post, view: View): number | undefined {
-    const text = words(post.text, 8192);
+    const text = words(post.text, 2000);
     if (!text) return undefined;
     const { quote, pictures } = surroundings(article);
-    const quoted = quote && this.publicPost(quote, view) ? words(quote.text, 4096) : undefined;
+    const quoted = quote && this.publicPost(quote, view) ? words(quote.text, 1000) : undefined;
     const earlier = this.memory.earlier(post).filter((other) => this.publicPost(other, view))
-      .flatMap((other) => words(other.text, 4096) ?? []);
+      .flatMap((other) => words(other.text, 400) ?? []);
     const question: Question = { text, quoted, pictures, earlier: earlier.length ? earlier : undefined };
     const key = JSON.stringify([post.id, post.author, question]);
     this.eligible.add(article);
