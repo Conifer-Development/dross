@@ -18,11 +18,23 @@ function body(text) {
   return make("div", { "data-testid": "tweetText", lang: "en" }, ...parts);
 }
 
-function article({ id, author, text, quote, locked, replies = "3", likes = "41" }) {
+/** Keeps the whole text of a post where React does on each site, as far above its text as on X. `held` is the post it says it is. */
+function hold(node, whole, held) {
+  const note = { is_expandable: true };
+  const older = { memoizedProps: { tweet: { id_str: held, note_tweet: { ...note, text: whole } } } };
+  const newer = { memoizedState: { memoizedState: null, next: { memoizedState: { snapshot: { data: { rest_id: held, note_tweet: { ...note, note_tweet_results: { result: { text: whole } } } } } }, next: null } } };
+  let part = fixture.newer ? newer : older;
+  for (let step = fixture.newer ? 9 : 64; step > 0; step--) part = { memoizedProps: step % 2 ? null : "text", return: part };
+  node.__reactFiber$fixture = part;
+}
+
+function article({ id, author, text, quote, more, whole, held = id, locked, replies = "3", likes = "41" }) {
   const time = make("a", { role: "link", href: `/${author}/status/${id}` }, make("time", { datetime: "2026-12-26" }, "1h"));
   const node = make("article", { "data-testid": "tweet", role: "article", tabindex: "0" },
     make("div", { "data-testid": "User-Name" }, make("a", { href: `/${author}` }, `@${author}`), ...(locked ? [make("i", { "data-testid": "icon-lock" })] : []), time));
   if (text) node.append(body(text));
+  if (more) node.append(make("button", { "data-testid": "tweet-text-show-more-link" }, "Show more"));
+  if (whole) hold(node.querySelector('[data-testid="tweetText"]'), whole, held);
   if (quote) node.append(make("div", { role: "link", tabindex: "0" }, make("a", { role: "link", href: "/quoted/status/999" }, make("time", {}, "2h")), body(quote)));
   node.append(make("div", { role: "group" }, make("button", { "data-testid": "reply" }, replies),
     make("button", { "data-testid": "retweet", ...(locked && { "aria-disabled": "true" }) }, "2"), make("button", { "data-testid": "like" }, likes)));
@@ -30,7 +42,7 @@ function article({ id, author, text, quote, locked, replies = "3", likes = "41" 
 }
 
 /** The newer site: emoji are text, a quote is an article of its own, and the post you opened has neither an address nor ids. */
-function newerArticle({ id, author, text, quote, more, locked, replies = "3", likes = "41" }) {
+function newerArticle({ id, author, text, quote, more, whole, held = id, locked, replies = "3", likes = "41" }) {
   const opened = location.pathname.endsWith(`/status/${id}`);
   const words = (value, attributes) => make("span", attributes, make("span", {}, value.replaceAll("[fire]", "🔥")));
   const count = (name, value) => make("div", { "data-engagement-action": name }, make("button", name === "retweet" && locked ? { disabled: "" } : {}, make("span", {}, value)));
@@ -38,6 +50,7 @@ function newerArticle({ id, author, text, quote, more, locked, replies = "3", li
   if (text) {
     const box = make("div", { lang: "en", class: "words" }, opened ? words(text, {}).firstChild : words(text, { id: `_r_${id}_-text` }));
     if (more) box.append(" ", make("button", { lang: "en" }, "Show more"));
+    if (whole) hold(box.firstChild, whole, held);
     inner.append(box);
   }
   if (quote) inner.append(make("div", { "data-navigation-stop": "" }, make("article", {}, make("div", { lang: "en", class: "words" }, make("span", {}, quote)))));

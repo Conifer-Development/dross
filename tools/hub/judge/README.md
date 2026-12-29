@@ -81,6 +81,9 @@ The results are weighted to an ordinary mix with 4.3% slop. Removing starts at 0
 AI readers (Opus, Neon and, for three of the four sets, Astra) judged the posts by one written guide.
 Its test: what does the reader still have if they never click, reply or follow? When the text can't settle it, the post counts as fine.
 
+**All of this is on whole posts.** X shows about 280 characters of a long post and hides the rest behind "Show more". Give the
+models the whole text: how they do on the visible part alone isn't measured, and the small model in Dross does clearly worse on it.
+
 ## Where it fails
 
 - **Whose judgment it is.** Opus and Neon taught it and were among those who tested it, so it shares their taste. No human has checked the

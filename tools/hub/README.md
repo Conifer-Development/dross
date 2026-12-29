@@ -71,6 +71,10 @@ by [the compass](https://github.com/Conifer-Development/dross/blob/main/docs/COM
 The figures are weighted to an ordinary mix, mostly technology, where 10% is slop. For Balanced the true ones are probably between 75
 and 97% of slop and 4 and 10% of good posts. The cut-offs were chosen on 793 other unseen posts.
 
+**Give it the whole post.** X shows about 280 characters of a long one and hides the rest behind "Show more". On 264 long slop posts,
+Balanced marked 94% when it read everything and 80% when it read only the visible part. It also marked more of 344 fine long posts,
+61% instead of 49%. Those were picked for being hard to judge, so expect far fewer in a real feed.
+
 ## Where it fails
 
 - **Technology posts.** Launches, advice and product news look like farming. Most of its mistakes are there.
