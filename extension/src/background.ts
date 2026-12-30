@@ -27,7 +27,7 @@ function openSettings(at = ""): void {
 
 startMarks(wake).catch(console.error);
 
-chrome.runtime.onConnect.addListener(listen);
+if (SECOND_LOOK) chrome.runtime.onConnect.addListener(listen);
 // A queued question may contain a post that just became ineligible, even in a tab whose page is asleep.
 chrome.storage.onChanged.addListener(({ preferences, marks }, area) => {
   if (area !== "local") return;

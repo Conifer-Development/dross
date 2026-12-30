@@ -18,13 +18,16 @@ import firefox from "selenium-webdriver/firefox.js";
  * @property {(selector: string) => Promise<void>} click Clicks as a person does, which some questions to the browser need.
  */
 
+/** Another build to test, such as dist/second-look. */
+export const DIST = process.env.DIST ?? "dist";
+
 export async function openChromium(port) {
   // Headless Chrome can't click its host prompt. Grant only the fake judge's host in this temporary copy.
   const folder = await mkdtemp(join(tmpdir(), "dross-chrome-"));
-  await cp(resolve("dist/chrome"), folder, { recursive: true });
+  await cp(resolve(DIST, "chrome"), folder, { recursive: true });
   const file = join(folder, "manifest.json");
   const manifest = JSON.parse(await readFile(file, "utf8"));
-  manifest.host_permissions.push("http://localhost/*");
+  if (manifest.optional_host_permissions) manifest.host_permissions.push("http://localhost/*");
   await writeFile(file, JSON.stringify(manifest));
   // CHROMIUM names another build, such as an old version.
   const context = await chromium.launchPersistentContext("", {
@@ -69,7 +72,7 @@ export async function openFirefox(port) {
   const driver = await new Builder().forBrowser("firefox").setFirefoxOptions(options)
     .setFirefoxService(new firefox.ServiceBuilder(await download()).addArguments("--allow-system-access")).build();
   const packed = join(await mkdtemp(join(tmpdir(), "dross-firefox-")), "dross.zip");
-  execFileSync("zip", ["-qr", packed, "."], { cwd: "dist/firefox" });
+  execFileSync("zip", ["-qr", packed, "."], { cwd: join(DIST, "firefox") });
   await driver.installAddon(packed, true);
   const open = async (url) => {
     const before = await driver.getAllWindowHandles();

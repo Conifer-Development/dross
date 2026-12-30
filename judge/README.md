@@ -3,8 +3,8 @@
 Two large models that take a second look at posts the small model in the browser is unsure of. The extension asks this server only if
 the person turned that on and entered its address. Every request and answer is described below.
 
-**The weights are on Hugging Face as [charlesv11/dross-judge](https://huggingface.co/charlesv11/dross-judge).** Conifer also runs
-[a small trial by invitation](#a-small-hosted-trial). On posts neither had seen, a second look cut fine posts
+**The weights are on Hugging Face as [charlesv11/dross-judge](https://huggingface.co/charlesv11/dross-judge).** **It is switched
+off for now:** the Dross people install has no second look, and [the trial](#a-small-hosted-trial) isn't running. On posts neither had seen, a second look cut fine posts
 marked from 6.4% to 1.9% and removed 75% of the slop instead of 57%. See [the measurements](../docs/MEASUREMENTS.md).
 
 ## The two models and their settings

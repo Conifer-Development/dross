@@ -47,10 +47,12 @@ async function draw(): Promise<void> {
   byId("marks").replaceChildren(...marks.map(({ id, author, text, slop }) => createItem(text, slop ? "Slop" : "Not slop", author ? `@${author}` : "",
     [["Undo", `Take back the mark on: ${text.slice(0, 80)}`, () => save({ unmark: id })]])));
 
-  if (settings.secondLook || document.activeElement !== judge) judge.value = settings.judge;
-  secondLook.checked = settings.secondLook && may && await chrome.permissions.contains(judgePermission(settings.judge));
-  judge.readOnly = secondLook.checked;
-  checkAddress();
+  if (SECOND_LOOK) {
+    if (settings.secondLook || document.activeElement !== judge) judge.value = settings.judge;
+    secondLook.checked = settings.secondLook && may && await chrome.permissions.contains(judgePermission(settings.judge));
+    judge.readOnly = secondLook.checked;
+    checkAddress();
+  }
 
   sharing.checked = settings.sharing && may;
   const open = marks.filter((mark) => mark.open).length;
@@ -129,16 +131,18 @@ function checkAddress(): void {
   secondLook.disabled = !valid && !secondLook.checked;
 }
 
-judge.addEventListener("input", checkAddress);
-secondLook.addEventListener("change", async () => {
-  if (!secondLook.checked) return save({ set: { secondLook: false } });
-  const address = judgeAddress(judge.value);
-  if (!address) return draw();
-  secondLook.disabled = true;
-  const wanted = { ...judgePermission(address), ...(mustAsk && { data_collection: POST_DATA }) };
-  if (!await chrome.permissions.request(wanted).catch(() => false)) return draw();
-  await save({ set: { judge: address, secondLook: true } });
-});
+if (SECOND_LOOK) {
+  judge.addEventListener("input", checkAddress);
+  secondLook.addEventListener("change", async () => {
+    if (!secondLook.checked) return save({ set: { secondLook: false } });
+    const address = judgeAddress(judge.value);
+    if (!address) return draw();
+    secondLook.disabled = true;
+    const wanted = { ...judgePermission(address), ...(mustAsk && { data_collection: POST_DATA }) };
+    if (!await chrome.permissions.request(wanted).catch(() => false)) return draw();
+    await save({ set: { judge: address, secondLook: true } });
+  });
+}
 
 byId("forget").addEventListener("click", async () => {
   if (confirm("Forget every post you marked? Dross goes back to how it was, and marks you sent are deleted too.")) await save({ forgetMarks: true });

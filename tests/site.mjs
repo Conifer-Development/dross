@@ -61,7 +61,7 @@ assert.deepEqual(await phone.locator("#get a:visible").allInnerTexts(), ["Copy t
 const { page } = await open("/", { reducedMotion: "reduce" });
 assert.equal(await page.getByRole("heading", { level: 1 }).innerText().then((text) => text.replace(/\s+/g, " ")), "No Slop in your X feed");
 assert.deepEqual(await page.locator(".links a").evaluateAll((all) => all.map((a) => a.href)), ["https://www.conifer.build/", "https://x.com/coniferbuild",
-  "https://github.com/Conifer-Development/dross", "https://huggingface.co/charlesv11/dross-judge"]);
+  "https://github.com/Conifer-Development/dross"]);
 assert.equal(await page.getByText("Developer mode").isVisible(), false, "the steps wait for the download");
 const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("link", { name: "Download for Chrome" }).click()]);
 await page.getByText("Developer mode").waitFor();
