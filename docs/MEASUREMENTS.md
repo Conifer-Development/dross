@@ -70,6 +70,14 @@ So a second look mostly stops mistakes, and is surer about slop. It doesn't clea
 anything from -2 to 6 fits. "Fine" includes posts one reader called slop. Of 1,183 posts where the readers saw no weakness, Dross alone
 marked 3.1% and removed 1.1%. With a second look it marked 0.2% and removed 0.07%.
 
+**Each model alone, for the same number of mistakes.** The table above uses each model's own cut-off. This one moves the cut-off until a
+given share of fine posts is marked, on the same 4,226 posts, and shows how much of the slop is found then. No cut-off was chosen from it.
+
+| Fine posts marked | 0.5% | 1% | 2% | 3% | 5% | 10% |
+|---|---|---|---|---|---|---|
+| Model on the device | 27% | 35% | 56% | 65% | 79% | 88% |
+| Two large models | 71% | 83% | 89% | 92% | 96% | 99% |
+
 **How it was counted.** Four sets of posts, each weighted to an ordinary mix, with 4.3% slop overall. Three were judged from the text alone by
 Opus, Neon and Astra, where two votes make slop. The fourth was judged by Opus and Neon, who also saw the post's surroundings. Here the large models got
 the text and the number of pictures. On the fourth set, adding quotes and up to five earlier posts by the author caught 2 points more slop.
@@ -82,17 +90,18 @@ model learned from other posts by the authors of one of the four sets, which fla
 
 **All tables above were measured on whole posts.** X shows about 280 characters and hides the rest behind "Show more". Until 0.8.0 Dross
 read only what X showed, so on the timeline it did worse than those tables. We read the same 608 long posts whole and cut the way X cuts
-them, with the model on the device, on Balanced:
+them, on Balanced:
 
-| Posts over 280 characters | Whole | Cut |
-|---|---|---|
-| Slop marked | 94% of 264 | 80% |
-| Slop removed | 74% | 46% |
-| Fine posts marked | 61% of 344 | 49% |
+| Posts over 280 characters | On the device, cut | Whole | Large models, cut | Whole |
+|---|---|---|---|---|
+| Slop marked, of 264 | 80% | 94% | 81% | 98% |
+| Slop removed | 46% | 74% | 64% | 83% |
+| Fine posts marked, of 344 | 49% | 61% | 26% | 26% |
+| Fine posts removed | not counted | not counted | 14% | 8% |
 
-These validation posts were picked because they are hard, so the shares are far from those of a real feed. Only the difference between the
-columns means something: reading everything finds more slop, and also marks more fine posts. Two AI readers agreed on every post here. The large
-models haven't been measured on cut posts. Of 216 posts from one real feed, 64 were cut.
+These validation posts were picked because they are hard, so the shares are far from those of a real feed. Only the difference between cut
+and whole means something: reading everything finds more slop, and on the device it also marks more fine posts. Two AI readers agreed on
+every post here. Of 216 posts from one real feed, 64 were cut.
 
 ## One real feed
 
