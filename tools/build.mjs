@@ -56,6 +56,7 @@ for (const [name, extra] of Object.entries(targets)) {
   }
   for (const file of ["page.css", "popup.html", "popup.css", "model.bin", "ordinary.bin"]) await cp(`extension/${file}`, `${out}/${file}`);
   for (const file of Object.values(icons)) await cp(`extension/${file}`, `${out}/${file}`);
+  await cp("assets/inter-tight.woff2", `${out}/inter-tight.woff2`);
   for (const file of ["LICENSE", "NOTICE"]) await cp(file, `${out}/${file}`);
   await writeFile(`${out}/manifest.json`, JSON.stringify({ ...manifest, ...extra }, null, 2) + "\n");
 }

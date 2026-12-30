@@ -13,6 +13,12 @@ reaches people without a further step, and a bad one does too.
 
 The tag runs every check again. It then signs the files that passed, attests where they were built, and publishes them.
 
+## The website
+
+`npm run build && npm run site && npm run test:site`, then `npx wrangler deploy`, puts [the site](https://dross.conifer.build) and its
+downloads online. Do this after each release. Copies from the site don't update by themselves: people drop the new file on their
+extensions page, and it replaces the old one because `tools/site.mjs` gives every version the same id.
+
 ## If a release is bad
 
 Browsers never go back to a lower version. Fix or revert, raise the version and release again. To stop the spread first,

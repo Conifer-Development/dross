@@ -5,8 +5,8 @@ import { isDark } from "./page";
 const BASE = `
 /* page.css shows it, so a note or button without Dross is invisible. */
 :host { all: initial; display: none; }
-.light { --paper: #fff; --ink: #536471; --strong: #0f1419; --edge: #eff3f4; --mark: #a15c00; --tint: rgba(161, 92, 0, .1); --hover: rgba(15, 20, 25, .06); }
-.dark { --paper: #0f1419; --ink: #8b98a5; --strong: #e7e9ea; --edge: #2f3336; --mark: #f0b04f; --tint: rgba(240, 176, 79, .14); --hover: rgba(231, 233, 234, .1); }
+.light { --paper: #fff; --ink: #536471; --strong: #0f1419; --edge: #eff3f4; --mark: #00699a; --tint: rgba(0, 105, 154, .1); --hover: rgba(15, 20, 25, .06); }
+.dark { --paper: #0f1419; --ink: #8b98a5; --strong: #e7e9ea; --edge: #2f3336; --mark: #3bbbee; --tint: rgba(59, 187, 238, .16); --hover: rgba(231, 233, 234, .1); }
 button { border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
 button:focus-visible { outline: 2px solid var(--mark); }
 `;
