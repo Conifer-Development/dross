@@ -1,43 +1,57 @@
 <a href="https://dross.conifer.build"><img src="assets/readme/banner.png" alt="Dross by Conifer. No Slop in your X feed."></a>
 
 <p align="center">
-  <a href="https://dross.conifer.build"><b>Download</b></a> &nbsp;·&nbsp;
-  <a href="#results">Results</a> &nbsp;·&nbsp;
-  <a href="#privacy">Privacy</a> &nbsp;·&nbsp;
-  <a href="#build-it-yourself">Build</a> &nbsp;·&nbsp;
-  <a href="https://huggingface.co/charlesv11/dross-judge">Models</a> &nbsp;·&nbsp;
-  <a href="https://www.conifer.build">Conifer</a>
+  <a href="https://github.com/Conifer-Development/dross/actions/workflows/check.yml"><img src="https://github.com/Conifer-Development/dross/actions/workflows/check.yml/badge.svg?branch=main" alt="Checks"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-3bbbee?labelColor=101214" alt="MIT license"></a>
+  <a href="#installation"><img src="https://img.shields.io/badge/browsers-Chrome_%C2%B7_Firefox-3bbbee?labelColor=101214" alt="Browsers: Chrome and Firefox"></a>
+  <a href="https://huggingface.co/charlesv11/dross-judge"><img src="https://img.shields.io/badge/models-Hugging_Face-3bbbee?labelColor=101214" alt="Models on Hugging Face"></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/Conifer-Development/dross/actions/workflows/check.yml"><img src="https://github.com/Conifer-Development/dross/actions/workflows/check.yml/badge.svg?branch=main" alt="Checks"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-3bbbee?labelColor=101214" alt="MIT license"></a>
-  <a href="https://dross.conifer.build"><img src="https://img.shields.io/badge/runs_in-Chrome_%C2%B7_Firefox-3bbbee?labelColor=101214" alt="Runs in Chrome and Firefox"></a>
+  <a href="https://dross.conifer.build"><b>Website</b></a> &nbsp;·&nbsp;
+  <a href="#installation">Installation</a> &nbsp;·&nbsp;
+  <a href="#results">Results</a> &nbsp;·&nbsp;
+  <a href="#privacy">Privacy</a> &nbsp;·&nbsp;
+  <a href="#development">Development</a> &nbsp;·&nbsp;
+  <a href="#documentation">Documentation</a>
 </p>
 
 # Dross
 
-Dross is a free browser extension that takes slop, spam and engagement farming out of your X feed. It reads each post on your
-device, removes the ones that read like slop, and shows you what went and why.
+Dross is an open source browser extension by [Conifer](https://www.conifer.build) that removes slop, spam and engagement farming from the X
+feed. A language model reads each post in the browser, so posts stay on the device by default. Every decision comes with a reason and can be
+undone.
 
-The name is the word for the scum you skim off molten metal.
+| On 4,226 posts it had never seen | On the device | With an optional second look |
+|---|---|---|
+| Slop removed | 57% | 75% |
+| Good posts removed by mistake | 2.1% | 0.8% |
 
-## Install
+Half of these posts are under 208 characters. AI readers judged them, not people. See [Results](#results).
 
-**Chrome**, and browsers built on it such as Edge and Brave, which we haven't tested:
+## Installation
+
+### Chrome
 
 1. [Download Dross](https://dross.conifer.build) and leave the file zipped.
 2. Open `chrome://extensions`, switch on Developer mode and leave it on.
 3. Drop the file on that page.
 
-It works at once, also in X tabs that are already open. To update, download the new file and drop it on the same page. Your settings stay.
+Dross starts at once, also in X tabs that are already open. To update, drop a newer file on the same page. Your settings stay. The same
+steps should work in other browsers built on Chrome, such as Edge and Brave, but we haven't tested those.
 
-**Firefox:** open `about:debugging#/runtime/this-firefox`, choose "Load Temporary Add-on" and pick the file. Firefox removes it
-when it closes, because Mozilla hasn't signed Dross yet.
+### Firefox
 
-Dross isn't in the Chrome or Firefox store yet. The download is 25 MB, and Dross reads English only for now.
+1. [Download Dross](https://dross.conifer.build) and leave the file zipped.
+2. Open `about:debugging#/runtime/this-firefox`.
+3. Choose "Load Temporary Add-on" and pick the file.
 
-## What it does
+Firefox removes Dross when it closes, because Mozilla hasn't signed it yet.
+
+> [!NOTE]
+> Dross isn't in the Chrome or Firefox store yet, so it doesn't update by itself. It reads English only for now. The download is 25 MB.
+
+## Features
 
 <p align="center">
   <picture>
@@ -46,7 +60,7 @@ Dross isn't in the Chrome or Firefox store yet. The download is 25 MB, and Dross
   </picture>
 </p>
 
-You choose what happens to slop:
+Three settings decide what happens to slop:
 
 | | Clear cases | Less certain ones |
 |---|---|---|
@@ -54,74 +68,73 @@ You choose what happens to slop:
 | **Fold** | Fold into one line | Get a label |
 | **Label** | Get a label | Get a label |
 
-A label says why, such as "Reads like slop · Hook opener, Engagement bait". It never means "written by AI", because Dross can't tell that.
-
-- **You can always undo it.** Press "Not slop" to bring a post back, or "Allow" to leave its author alone for good.
-- **It learns your taste.** Press the small tilted square under a post to mark it as slop. Once several of your marks have something in
-  common, Dross judges other posts of that kind your way too.
-- **You pick where it runs.** For You, replies and search are on. Following and profiles are off.
-- **It only changes your screen.** It never blocks, mutes, reports or likes anything on X.
+- **Reasons.** Each note says why a post was marked, such as "Hook opener" or "Engagement bait". Dross judges how a post reads, not whether
+  AI wrote it.
+- **Undo.** "Not slop" brings a post back. "Allow" leaves its author alone for good.
+- **Personal taste.** Mark posts yourself with the button under each one. Once several marks have something in common, Dross judges similar
+  posts your way.
+- **Scope.** It runs in For You, replies and search. Following and profiles are optional.
+- **No actions on your account.** Dross only changes what you see. It never blocks, mutes, reports or likes anything on X.
 
 ## How it works
 
-1. **A small language model** reads the whole post, in your browser. It learned from real posts what slop looks like, and it makes the
-   decision.
-2. **Signals** look for things that have a name: stock phrases, "comment GUIDE" bait, follow trading, giveaways, copied posts, and replies
-   that only praise. They explain the decision. Only bait and copies can add to it.
-3. **A second look** is optional and off. Two large models judge the posts the small one is unsure about, about 1 in 5. They run on a
-   server you choose, and [you can run your own](judge/README.md). Conifer runs a small trial server by invitation only.
+1. **A small language model** reads the whole post in the browser and makes the decision. It learned from real posts what slop looks like.
+2. **Signals** look for patterns with a name, such as stock phrases, engagement bait, follow trading, giveaways and copied posts. They explain
+   the decision. Only bait and copies can add to it.
+3. **A second look** is optional and off by default. Two large models judge the posts the small one is unsure about, roughly 1 in 5. They run
+   on a server you choose, and you can [host your own](judge/README.md). Conifer runs a small trial server by invitation only.
 
-[The compass](docs/COMPASS.md) says what counts as slop.
+[The compass](docs/COMPASS.md) defines what counts as slop.
 
 ## Results
 
-We tested Dross once on 4,226 public English posts from 2026 that its models had never seen. Half are under 208 characters. "Marked"
-means labelled, folded or removed. AI readers judged which posts are slop, not people, and real feeds are harder.
+Dross was tested once on 4,226 public English posts from 2026 that its models had never seen. Half are under 208 characters. "Marked" means
+labelled, folded or removed, and "fine" means not slop. AI readers judged the posts, not people, and real feeds are harder.
+[The measurements](docs/MEASUREMENTS.md) describe the method and its limits.
 
-### What a second look adds
+### Effect of a second look
 
-On your device alone, Dross removes 57% of the slop and 2.1% of the fine posts. A second look removes more slop and makes fewer mistakes.
+A second look removes more slop and makes fewer mistakes.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/readme/second-look-dark.png">
   <img src="assets/readme/second-look-light.png" alt="On your device, then with a second look. Slop marked: 83%, 85%. Slop removed: 57%, 75%. Fine posts marked: 6.4%, 1.9%. Fine posts removed: 2.1%, 0.8%.">
 </picture>
 
-### How much slop it finds for the mistakes you allow
+### Slop found at each error rate
 
-Each model alone on every post. If 2% of fine posts may be marked, the large models find 89% of the slop and the one on your device 56%.
+Each model alone, on every post. When 2% of fine posts are marked by mistake, the large models find 89% of the slop and the model on the
+device 56%.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/readme/mistakes-dark.png">
   <img src="assets/readme/mistakes-light.png" alt="Slop found when 0.5, 1, 2, 3, 5 and 10% of fine posts are marked. Model on your device: 27, 35, 56, 65, 79 and 88%. Two large models: 71, 83, 89, 92, 96 and 99%.">
 </picture>
 
-### Long posts: read to the end or cut at "Show more"
+### Long posts, cut and whole
 
-X cuts long posts, and Dross reads them to the end. This is a separate set of 264 long slop posts and 344 long fine ones. We picked them
-for being hard, so only the difference between the bars means something.
+X cuts long posts at "Show more", and Dross reads them to the end. This is a separate set of 264 long slop posts and 344 long fine ones. They
+were picked for being hard to judge, so only the difference between the bars is meaningful.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/readme/long-posts-dark.png">
   <img src="assets/readme/long-posts-light.png" alt="Cut, then whole. On your device: slop marked 80%, 94%; slop removed 46%, 74%; fine posts marked 49%, 61%. Large models: slop marked 81%, 98%; slop removed 64%, 83%; fine posts marked 26%, 26%; fine posts removed 14%, 8%.">
 </picture>
 
-[The measurements](docs/MEASUREMENTS.md) say how we counted, and what this does and doesn't show.
-
 ## Privacy
 
-Dross reads posts on your device. It has no account, ads or analytics. Two things can send posts, and both stay off until you turn them on:
+Dross reads posts on your device. It has no accounts, ads or analytics. Two optional features send posts, and both are off by default:
 
-- **Sending your marks** to help train Dross. It sends the text and link of each post you mark, and your verdict. Turning it off deletes
-  what you sent.
-- **A second look.** It sends the text of unsure public posts, any public quote, a picture count and up to five earlier public posts by the
+- **Sending your marks** helps train Dross. It sends the text and link of each post you mark, and your verdict. Turning it off deletes what
+  you sent.
+- **A second look** sends the text of unsure public posts, any public quote, a picture count and up to five earlier public posts by the
   same author to the server you chose. It never sends names or handles for this.
 
 Direct messages and posts from locked accounts are never sent. [PRIVACY.md](PRIVACY.md) has the details.
 
-## Build it yourself
+## Development
 
-You need Linux, Node 24, clang, wasm-ld (package `lld`) and [Blood](https://blood-lang.org) 0.0.23.
+Building needs Linux, Node 24, clang, wasm-ld (package `lld`) and [Blood](https://blood-lang.org) 0.0.23.
 
 ```sh
 npm ci
@@ -133,7 +146,7 @@ Then open `chrome://extensions`, choose "Load unpacked" and pick `dist/chrome`. 
 add-on.
 
 <details>
-<summary><b>Install it on Linux with a script</b></summary>
+<summary><b>Linux installer</b></summary>
 
 For Google Chrome and Chromium:
 
@@ -152,7 +165,7 @@ If X runs in its own app window without a toolbar, click the diamond on any Dros
 </details>
 
 <details>
-<summary><b>Test it</b></summary>
+<summary><b>Tests</b></summary>
 
 ```sh
 npx playwright install chromium
@@ -164,7 +177,7 @@ FIREFOX=/path/to/firefox npm test
 </details>
 
 <details>
-<summary><b>Train the models</b></summary>
+<summary><b>Models and training</b></summary>
 
 [tools/train](tools/train/README.md) makes the model in the extension, using rented GPUs. The judged posts aren't in this repo, because they
 belong to their authors. The two large models are on Hugging Face as
@@ -173,7 +186,7 @@ belong to their authors. The two large models are on Hugging Face as
 
 </details>
 
-## Read more
+## Documentation
 
 - [Compass](docs/COMPASS.md): what counts as slop
 - [Research](docs/RESEARCH.md): what exists, how X's own algorithm treats slop, and what detection can and can't do
@@ -182,9 +195,15 @@ belong to their authors. The two large models are on Hugging Face as
 - [Changes](CHANGELOG.md): what is new in each version
 - [Security](SECURITY.md): what Dross promises, and how to report a problem privately
 
+## Contributing and support
+
+Report bugs and wrong verdicts in the [issues](https://github.com/Conifer-Development/dross/issues), and security problems
+[privately](SECURITY.md). Every change has to pass the [checks](.github/workflows/check.yml). Please don't add posts from X without their
+authors' consent.
+
 ## License
 
-The code is under the [MIT license](LICENSE). Some phrase lists come from FeedHive and the small model starts from BGE-small, see
+Dross is released under the [MIT license](LICENSE). Some phrase lists come from FeedHive and the small model starts from BGE-small, see
 [NOTICE](NOTICE). The Conifer name and mark belong to Conifer.
 
 <br>

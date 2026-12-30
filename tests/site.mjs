@@ -2,7 +2,7 @@
 // Run `npm run build` and `npm run site` first.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
@@ -14,9 +14,11 @@ const TYPES = { ".html": "text/html", ".css": "text/css", ".js": "text/javascrip
 /** Cloudflare serves /privacy from privacy.html. */
 const fileOf = (path) => join("dist/site", path === "/" ? "index.html" : extname(path) ? path : `${path}.html`);
 const policy = (await readFile("site/_headers", "utf8")).match(/Content-Security-Policy: (.+)/)[1];
+// A request can only pick one of these files.
+const files = new Set(readdirSync("dist/site", { recursive: true, withFileTypes: true }).filter((file) => file.isFile()).map((file) => join(file.parentPath, file.name)));
 const site = createServer(async (request, response) => {
-  const file = fileOf(new URL(request.url, "http://site").pathname);
-  if (!existsSync(file)) return response.writeHead(404).end();
+  const asked = fileOf(new URL(request.url, "http://site").pathname), file = [...files].find((one) => one === asked);
+  if (!file) return response.writeHead(404).end();
   response.writeHead(200, { "content-type": TYPES[extname(file)], "content-security-policy": policy }).end(await readFile(file));
 }).listen(0, "127.0.0.1");
 await new Promise((done) => site.once("listening", done));
