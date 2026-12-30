@@ -1,6 +1,6 @@
 // Draws the README's pictures in assets/readme: the banner, the popup and the graphs, for light and dark pages.
 // Run npm run build and npm run site first, then npm run pictures. The graphs' numbers are in docs/MEASUREMENTS.md.
-import { mkdir, mkdtemp, readFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { extname, join, resolve } from "node:path";
@@ -64,10 +64,14 @@ async function banner(browser) {
   const types = { ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml", ".woff2": "font/woff2" };
   const css = `.actions,.links,.pause{display:none!important}.wide{width:1152px!important}.top>div{height:auto!important;padding-top:44px}.lockup{font-size:32px!important}.lockup img{width:42px!important;height:42px!important}.lockup i{height:30px!important}
     .first{min-height:0!important;height:540px;padding:10px 0!important;grid-template-columns:55fr 45fr!important;gap:0!important}.pitch{align-self:end!important;padding:0 0 134px!important}h1 i{font-size:56px!important}h1 b{font-size:132px!important}h1 span{font-size:38px!important;margin-top:.5em!important}`;
-  const site = createServer(async (request, response) => {
-    const file = request.url === "/" ? "/index.html" : request.url;
-    const body = await readFile(join("dist/site", file)).catch(() => undefined);
-    response.writeHead(body ? 200 : 404, { "content-type": types[extname(file)] ?? "text/plain" }).end(file === "/style.css" ? body + css : body);
+  // Read beforehand, so that a request can only pick one of these files.
+  const files = new Map();
+  for (const name of await readdir("dist/site")) if (types[extname(name)]) files.set(`/${name}`, { type: types[extname(name)], body: await readFile(join("dist/site", name)) });
+  files.set("/", files.get("/index.html"));
+  files.get("/style.css").body += css;
+  const site = createServer((request, response) => {
+    const file = files.get(request.url);
+    response.writeHead(file ? 200 : 404, { "content-type": file?.type ?? "text/plain" }).end(file?.body);
   }).listen(0, "127.0.0.1");
   await new Promise((done) => site.once("listening", done));
   const page = await browser.newPage({ viewport: { width: 1280, height: 540 }, deviceScaleFactor: 2, reducedMotion: "reduce" });
