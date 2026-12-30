@@ -72,7 +72,7 @@ export async function readSettings(): Promise<Settings> {
   const { mode = DEFAULTS.mode, on = true } = saved;
   const judge = judgeAddress(saved.judge ?? JUDGE);
   return {
-    judge, secondLook: !!judge && saved.secondLook === true,
+    judge, secondLook: SECOND_LOOK && !!judge && saved.secondLook === true,
     on: on && mode !== "off", mode: mode === "off" ? DEFAULTS.mode : mode,
     surfaces: { ...DEFAULTS.surfaces, ...saved.surfaces }, allowed: saved.allowed ?? DEFAULTS.allowed,
     sharing: saved.sharing ?? DEFAULTS.sharing, asked: saved.asked ?? DEFAULTS.asked,
