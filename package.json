@@ -10,11 +10,14 @@
     "types": "tsc --noEmit",
     "build": "node tools/build.mjs",
     "pack": "node tools/pack.mjs",
+    "site": "node tools/site.mjs",
+    "pictures": "node tools/pictures.mjs",
     "test": "npm run test:network && npm run test:taste && npm run test:posts && npm run test:browsers",
     "test:network": "node tests/network.mjs",
     "test:taste": "node tests/taste.mjs",
     "test:posts": "node tests/posts.mjs",
     "test:browsers": "node tests/run.mjs",
+    "test:site": "node tests/site.mjs",
     "test:install": "node tests/install.mjs"
   },
   "devDependencies": {

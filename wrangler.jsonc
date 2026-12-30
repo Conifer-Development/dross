@@ -1,0 +1,9 @@
+// The website: npm run site, then npx wrangler deploy. Files served this way are free on Cloudflare, and so is the subdomain.
+{
+  "name": "dross-site",
+  "compatibility_date": "2026-12-29",
+  "assets": { "directory": "dist/site" },
+  "routes": [{ "pattern": "dross.conifer.build", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false
+}
