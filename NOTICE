@@ -51,3 +51,11 @@ SOFTWARE.
 
 It learned from scores given by a fine-tuned Qwen3-8B (https://huggingface.co/Qwen/Qwen3-8B, Apache License 2.0). No part
 of that model is included.
+
+
+The popup and the website are set in Inter Tight (https://github.com/rsms/inter-tight) and the website's headings in Newsreader
+(https://github.com/productiontype/Newsreader). Both are used under the SIL Open Font License 1.1, in
+assets/inter-tight-LICENSE.txt and assets/newsreader-LICENSE.txt.
+
+
+The Conifer name and mark (assets/mark.svg) belong to Conifer. The license of the code doesn't cover them.

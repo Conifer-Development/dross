@@ -12,12 +12,15 @@ says what counts as slop, and labels, rules and cut-offs follow it. The evidence
 - `server/`: receives the marks people chose to send. It has its own `package.json`.
 - `judge/`: the server for a second look, in Python, with two large models. `seen_format.py` builds the prompt their scores and
   cut-offs were measured with: don't change what it does. Their scales are in `judge/README.md` and their cut-offs in `extension/src/model.ts`. New weights need both again.
+- `site/`: the website, dross.conifer.build. `tools/site.mjs` builds it and the files it hands out. It is one screen: the
+  headline and the downloads. `tests/site.mjs` installs that file and checks it cleans a feed with no setup.
 - `tests/`: installs Dross in Chromium and Firefox on a page built like each of X's sites. Its posts are made up.
 - `extension/src/model.ts`: the learned model and how it decides together with the signals. Scripts import this same file.
 - `tools/`: build, packing, release, training and measuring scripts. After changing phrases, points, features or the model,
   rerun `tools/measure.mjs` and update the table. A new `extension/model.bin` needs a new `tests/network.json`
   from the same export, new cut-offs in `model.ts`, and a new
   `extension/ordinary.bin` from `tools/train/ordinary.mjs`.
+- `README.md`: `tools/pictures.mjs` draws its banner, popup and graphs. Keep the graphs equal to `docs/MEASUREMENTS.md`.
 - `tools/hub/`: the model's Hugging Face page. `gather.py` puts the upload together. Keep its numbers equal to the model alone.
 
 ## Rules

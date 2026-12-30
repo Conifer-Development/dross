@@ -2,6 +2,7 @@
 
 ## 0.8.0 (not released)
 
+- **A new look.** The popup, the notes on X and the icon now use Conifer's colors, lettering and mark.
 - **Reads long posts to the end.** X cuts them at "Show more", and Dross only read the part before it. It now reads all of the text,
   which X has already loaded. On 264 long slop posts, reading everything marked 94% instead of 80%, and removed 74% instead of 46%.
   It also marks more long posts that are fine: 61% instead of 49% of 344 that were picked for being hard to judge.
