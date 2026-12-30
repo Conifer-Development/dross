@@ -17,7 +17,7 @@ X page -> page.ts reads the post -> scoring engine (Blood, WebAssembly) -> signa
   browsers, so scripts can run it on large sets of posts.
 - **`extension/src/background.ts`** holds the model, once for all tabs. `pieces.ts` cuts a post into the pieces it knows and
   `network.ts` runs it. If it can't run, the signals decide alone.
-- **`extension/src/judge.ts`** groups up to 16 unsure public posts for a second look on a server the person chose. It waits up
+- **`extension/src/judge.ts`** is left out of the Dross people install since 0.8.1. It groups up to 16 unsure public posts for a second look on a server the person chose. It waits up
   to 150 ms to fill a group. After four seconds or a bad answer, the local decision stands. A post already on screen can get
   a label but can't disappear when the answer arrives.
 - **`extension/src/model.ts`** decides from the model's score and the signals together.
@@ -44,7 +44,7 @@ X page -> page.ts reads the post -> scoring engine (Blood, WebAssembly) -> signa
 - **Learning has to prove itself.** Marks only change how other posts are judged if they would have predicted each other. What they
   teach can fold a post, but never removes one alone.
 - **Sending marks needs a yes.** It is off until then, and turning it off deletes them.
-- **A second look needs its own yes.** There is no default server. The tab can include up to five earlier public posts by
+- **No second look for now.** Everything runs on the device. If it returns, it needs its own yes. There is no default server. The tab can include up to five earlier public posts by
   the author. The background page remembers only hashes and scores after it gets an answer.
 - **One strictness.** Balanced, for everyone. Marks do the rest.
 - **Post text stays in memory only until the tab closes,** apart from the posts you mark.

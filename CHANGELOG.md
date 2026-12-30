@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.1 (not released)
+
+- **Everything runs on your device again.** The option to ask a server for a second look is gone from the popup, and Dross no longer asks
+  for permission to reach other sites. If you had it on, it stops with this version.
+
 ## 0.8.0 (not released)
 
 - **A new look.** The popup, the notes on X and the icon now use Conifer's colors, lettering and mark.
