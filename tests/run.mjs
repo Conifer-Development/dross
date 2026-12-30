@@ -3,8 +3,8 @@
 // one site.
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
-import { mkdir } from "node:fs/promises";
-import { openChromium, openFirefox } from "./browsers.mjs";
+import { mkdir, readFile } from "node:fs/promises";
+import { DIST, openChromium, openFirefox } from "./browsers.mjs";
 import { serve } from "./server.mjs";
 
 const SLOP = "Nobody is talking about this.\n\nAI is a game changer.\n\nLet that sink in.\n\nBookmark this and follow me for more.";
@@ -28,6 +28,8 @@ async function fakeJudge() {
   await new Promise((done) => server.once("listening", done));
   return Object.assign(judge, { address: `http://localhost:${server.address().port}`, close: () => server.close() });
 }
+
+const looks = "optional_host_permissions" in JSON.parse(await readFile(`${DIST}/chrome/manifest.json`, "utf8"));
 
 async function test({ name: browser, x, popup }, newer, inbox, judge) {
   const name = `${browser}, ${newer ? "newer" : "older"} site`, shot = (what) => `shots/${browser}-${newer ? "newer" : "older"}-${what}.png`;
@@ -352,7 +354,23 @@ async function test({ name: browser, x, popup }, newer, inbox, judge) {
     return read();
   };
   const sent = () => judge.calls.flatMap(({ posts }) => posts);
-  await step("a second look needs its own yes and a valid address", async () => {
+  /** The Dross people install has no second look. The copy that npm run build -- --second-look makes has one. */
+  const lookStep = looks ? step : () => undefined;
+  if (!looks) await step("has no second look, also not after an update from a version that had one", async () => {
+    assert.equal(await popup.run(() => document.querySelector("#secondLook, #judge")), null);
+    // Firefox fills in an empty list.
+    assert.deepEqual(await popup.run(() => chrome.runtime.getManifest().optional_host_permissions ?? []), []);
+    await popup.run(async (address) => {
+      const { preferences } = await chrome.storage.local.get("preferences");
+      await chrome.storage.local.set({ preferences: { ...preferences, judge: address, secondLook: true } });
+    }, judge.address);
+    await show({ posts: [post(810, "writer", ONE), post(811, "friend", maybe), post(812, "other", LINES[0])] });
+    await wait(500);
+    assert.deepEqual(sent(), []);
+    assert.match((await read())[0].note, /Overall pattern/);
+    await show({ posts: [] });
+  });
+  await lookStep("a second look needs its own yes and a valid address", async () => {
     await show({ posts: [post(810, "writer", ONE)] });
     assert.equal((await stored("preferences")).secondLook, false);
     const address = (value) => popup.run((v) => {
@@ -370,7 +388,7 @@ async function test({ name: browser, x, popup }, newer, inbox, judge) {
     assert.equal((await stored("preferences")).sharing, false);
   });
 
-  if (newer) await step("nothing goes while Dross can't tell which posts are yours", async () => {
+  if (newer) await lookStep("nothing goes while Dross can't tell which posts are yours", async () => {
     await show({ posts: [post(812, "someone", TWO)] });
     await wait(300);
     assert.deepEqual(sent(), []);
@@ -378,7 +396,7 @@ async function test({ name: browser, x, popup }, newer, inbox, judge) {
     await x.run(() => { fixture.named = true; });
   });
 
-  await step("only unsure public posts go, with public context and no identifiers", async () => {
+  await lookStep("only unsure public posts go, with public context and no identifiers", async () => {
     await show({ tab: 1, posts: [post(811, "hidden", TWO)] });
     await choose('[name="elsewhere"]');
     await show({ path: "/messages/99", posts: [post(813, "private", THREE)] });
@@ -427,7 +445,7 @@ async function test({ name: browser, x, popup }, newer, inbox, judge) {
     await saving(() => popup.run(() => chrome.runtime.sendMessage({ change: { disallow: "trusted" } })));
   });
 
-  await step("hides off screen, explains why and lets the person bring it back", async () => {
+  await lookStep("hides off screen, explains why and lets the person bring it back", async () => {
     judge.answer = () => 1;
     const posts = [...Array.from({ length: 20 }, (_, i) => post(850 + i, "plain", PLAIN)), post(870, "away", LINES[1])];
     await show({ posts });
@@ -456,7 +474,7 @@ async function test({ name: browser, x, popup }, newer, inbox, judge) {
     await switchJudge(false);
   });
 
-  await step("batches at most 16, and remembers an answer only for the same context", async () => {
+  await lookStep("batches at most 16, and remembers an answer only for the same context", async () => {
     const before = judge.calls.length;
     judge.answer = () => 0;
     await switchJudge(true);
@@ -477,7 +495,7 @@ async function test({ name: browser, x, popup }, newer, inbox, judge) {
     await show({ posts: [] });
   });
 
-  await step("an answer holds while the author's older posts load, and when several of theirs are slop", async () => {
+  await lookStep("an answer holds while the author's older posts load, and when several of theirs are slop", async () => {
     judge.answer = () => 0;
     await switchJudge(true);
     await show({ posts: [post(935, "steady", LINES[12])] });
@@ -500,7 +518,7 @@ async function test({ name: browser, x, popup }, newer, inbox, judge) {
     await show({ posts: [] });
   });
 
-  for (const [i, problem] of ["slow", "busy", "nonsense", "endless"].entries()) await step(`a ${problem} judge leaves the local verdict`, async () => {
+  for (const [i, problem] of ["slow", "busy", "nonsense", "endless"].entries()) await lookStep(`a ${problem} judge leaves the local verdict`, async () => {
     judge.delay = problem === "slow" ? 4600 : 0;
     judge.status = problem === "busy" ? 503 : 200;
     judge.padding = problem === "endless" ? 5_000_000 : 0;
@@ -520,7 +538,7 @@ async function test({ name: browser, x, popup }, newer, inbox, judge) {
     await show({ posts: [] });
   });
 
-  await step("switching off drops the queue and ignores an answer on its way", async () => {
+  await lookStep("switching off drops the queue and ignores an answer on its way", async () => {
     judge.delay = 1600;
     judge.answer = () => 0;
     const before = sent().length;
@@ -536,7 +554,7 @@ async function test({ name: browser, x, popup }, newer, inbox, judge) {
   });
 
   // Only Firefox can grant and revoke an optional host permission in our headless tests.
-  if (browser === "Firefox") await step("the browser can take permission back", async () => {
+  if (looks && browser === "Firefox") await step("the browser can take permission back", async () => {
     const granted = () => popup.run(() => chrome.permissions.contains({ origins: ["http://localhost/*"] }));
     await until("turning it off gave the permission back", async () => !await granted());
     await show({ posts: [] });

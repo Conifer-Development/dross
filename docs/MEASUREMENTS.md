@@ -1,6 +1,6 @@
 # Measurements
 
-Version 0.8.0, 29 December 2026. Its model on the device and cut-offs are those of 0.5.0. "Marked" counts removed posts too.
+Version 0.8.1, 29 December 2026. Its model on the device and cut-offs are those of 0.5.0. "Marked" counts removed posts too.
 
 ## How much slop Dross catches, and what it gets wrong
 
@@ -55,6 +55,8 @@ the new cut-offs the model marks 52% and 54%, and about 1%. So part of what the 
 [tools/train](../tools/train/README.md) repeats the training. The posts aren't in the repo, because they belong to their authors.
 
 ## With a second look
+
+**Dross has no second look since 0.8.1.** The row "on the device only" is what people get. The others are kept as a record.
 
 Measured once, on 4,226 public English posts from 2026 that no model here learned from. 650 are slop. The
 two large models, their cut-offs and this way of counting were fixed before they read these posts. Half the posts are shorter than 208

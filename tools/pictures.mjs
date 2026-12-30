@@ -15,15 +15,13 @@ const LOOKS = {
 await mkdir(out, { recursive: true });
 const font = `@font-face{font-family:Inter;src:url(data:font/woff2;base64,${await readFile("assets/inter-tight.woff2", "base64")});font-weight:100 900}`;
 
-/** Fine posts marked by mistake, slop found on the device, slop found by the large models. All in percent. */
-const CURVE = [[0.5, 26.5, 71], [1, 35.1, 82.9], [2, 56.3, 88.9], [3, 65.4, 91.8], [5, 79.2, 96], [10, 88.1, 98.7]];
+/** Fine posts marked by mistake, and slop found. All in percent. */
+const CURVE = [[0.5, 26.5], [1, 35.1], [2, 56.3], [3, 65.4], [5, 79.2], [10, 88.1]];
 const GRAPHS = {
-  "second-look": { names: ["On your device", "With a second look"], rows: [["Slop marked", 83, 85], ["Slop removed", 57, 75], ["Fine posts marked", 6.4, 1.9], ["Fine posts removed", 2.1, 0.8]] },
-  mistakes: { names: ["Model on your device", "Two large models"], curve: CURVE },
+  mistakes: { names: ["Slop found"], curve: CURVE },
   "long-posts": {
     names: ["Cut, as X shows them", "Whole"],
-    rows: [["On your device: slop marked", 80, 94], ["On your device: slop removed", 46, 74], ["On your device: fine marked", 49, 61],
-      ["Large models: slop marked", 81, 98], ["Large models: slop removed", 64, 83], ["Large models: fine marked", 26, 26], ["Large models: fine removed", 14, 8]],
+    rows: [["Slop marked", 80, 94], ["Slop removed", 46, 74], ["Fine posts marked", 49, 61]],
   },
 };
 const WIDE = 860, LEFT = 230;
@@ -38,14 +36,13 @@ function curve({ curve: points }, look) {
   const across = [0, 25, 50, 75, 100].map((v) => `<path d="M46 ${y(v)}H${WIDE - 24}" stroke="${look.line}"/><text x="36" y="${y(v) + 5}" text-anchor="end" fill="${look.soft}">${v}%</text>`).join("");
   const under = [0, 2, 4, 6, 8, 10].map((v) => `<text x="${x(v)}" y="304" text-anchor="middle" fill="${look.soft}">${v}%</text>`).join("");
   const line = (k, color) => `<polyline points="${points.map((p) => `${x(p[0])},${y(p[k])}`).join(" ")}" fill="none" stroke="${color}" stroke-width="2.5" stroke-linejoin="round"/>${points.map((p) => `<circle cx="${x(p[0])}" cy="${y(p[k])}" r="5" fill="${color}"/>`).join("")}`;
-  const [, small, large] = points.find(([share]) => share === 2);
-  const says = (value) => `<text x="${x(2) + 10}" y="${y(value) + 22}" fill="${look.ink}" font-weight="500">${Math.round(value)}%</text>`;
-  return { height: 332, body: `${across}${under}<text x="${(46 + WIDE - 24) / 2}" y="328" text-anchor="middle" fill="${look.soft}">fine posts marked by mistake</text>${line(1, look.rest)}${line(2, look.point)}${says(small)}${says(large)}` };
+  const says = ([share, value]) => `<text x="${x(share) - 8}" y="${y(value) - 12}" text-anchor="end" fill="${look.ink}" font-weight="500">${Math.round(value)}%</text>`;
+  return { height: 332, body: `${across}${under}<text x="${(46 + WIDE - 24) / 2}" y="328" text-anchor="middle" fill="${look.soft}">fine posts marked by mistake</text>${line(1, look.point)}${points.filter(([share]) => share === 2 || share === 5).map(says).join("")}` };
 }
 function graph(kind, look) {
   const { height, body } = kind.curve ? curve(kind, look) : bars(kind, look), [before, after] = kind.names;
   const key = (name, color) => `<span><i style="background:${color}"></i>${name}</span>`;
-  return `<style>${font}*{margin:0}body{width:${WIDE}px;padding:4px 0;font:16px Inter;color:${look.ink}}p{display:flex;gap:26px;margin-bottom:22px}span{display:flex;align-items:center;gap:9px}i{width:12px;height:12px;border-radius:3px}svg{display:block;overflow:visible}</style><p>${key(before, look.rest)}${key(after, look.point)}</p><svg width="${WIDE}" height="${height}">${body}</svg>`;
+  return `<style>${font}*{margin:0}body{width:${WIDE}px;padding:4px 0;font:16px Inter;color:${look.ink}}p{display:flex;gap:26px;margin-bottom:22px}span{display:flex;align-items:center;gap:9px}i{width:12px;height:12px;border-radius:3px}svg{display:block;overflow:visible}</style><p>${after ? key(before, look.rest) + key(after, look.point) : key(before, look.point)}</p><svg width="${WIDE}" height="${height}">${body}</svg>`;
 }
 
 async function graphs(browser) {

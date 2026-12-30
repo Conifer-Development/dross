@@ -10,10 +10,13 @@ says what counts as slop, and labels, rules and cut-offs follow it. The evidence
   `whole.ts` runs among X's own scripts and only reads the text X cut at "Show more", which X has already loaded.
 - `extension/src/taste.ts`: what one person's marks teach, on their device. `marks.ts` saves and sends them.
 - `server/`: receives the marks people chose to send. It has its own `package.json`.
-- `judge/`: the server for a second look, in Python, with two large models. `seen_format.py` builds the prompt their scores and
-  cut-offs were measured with: don't change what it does. Their scales are in `judge/README.md` and their cut-offs in `extension/src/model.ts`. New weights need both again.
+- `judge/`: **switched off since 0.8.1, and nothing public should mention it.** The server for a second look, in
+  Python, with two large models. `seen_format.py` builds the prompt their scores and cut-offs were measured with: don't change what it
+  does. Their scales are in `judge/README.md` and their cut-offs in `extension/src/model.ts`. New weights need both again.
 - `site/`: the website, dross.conifer.build. `tools/site.mjs` builds it and the files it hands out. It is one screen: the
   headline and the downloads. `tests/site.mjs` installs that file and checks it cleans a feed with no setup.
+- `npm run build` leaves the second look out. `node tools/build.mjs --second-look` builds a copy with it in `dist/second-look`, and
+  `DIST=dist/second-look` tests that copy.
 - `tests/`: installs Dross in Chromium and Firefox on a page built like each of X's sites. Its posts are made up.
 - `extension/src/model.ts`: the learned model and how it decides together with the signals. Scripts import this same file.
 - `tools/`: build, packing, release, training and measuring scripts. After changing phrases, points, features or the model,
@@ -27,8 +30,8 @@ says what counts as slop, and labels, rules and cut-offs follow it. The evidence
 
 - Dross hides posts on the page. It never blocks, mutes, reports, likes or calls X's endpoints for the user.
 - Send marks only for posts the person marked and only if they agreed to send marks.
-- Only with a separate yes to a second look may Dross send unsure posts to the chosen server, with a public quote, picture
-  count and up to five earlier public posts by that author from this tab. Never send names, handles or identifiers for this.
+- The Dross people install has no second look. Should it return: only with a separate yes may Dross send unsure posts to the
+  chosen server, with a public quote, picture count and up to five earlier public posts by that author from this tab. Never send names, handles or identifiers for this.
 - Never send direct messages, locked posts or posts whose visibility is unknown. `PRIVACY.md` says what is sent. Keep it true.
 - Every hidden post has a reason the user can see and undo.
 - Say "reads like slop", never "written by AI". The evidence doesn't support the second claim.
