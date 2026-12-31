@@ -1,6 +1,7 @@
-"""Gather what the Hugging Face page holds: python tools/hub/gather.py <folder with model.safetensors and config.json> <owner/name> <out>
+"""Gather what the Hugging Face page holds: python tools/hub/gather.py <small> <large> <owner/name> <out>
 
-The files come from tools/train/browser.py, which leaves them on the Modal volume under m/g12. Upload the result with
+<small> holds model.safetensors and config.json from tools/train/browser.py, which leaves them on the Modal volume under m/g12.
+<large> holds gemma/ and qwen/, each with an adapter and a head, and their LICENSE and NOTICE. Upload the result with
 `hf upload <owner/name> <out>`.
 """
 
@@ -11,7 +12,7 @@ import sys
 from pathlib import Path
 
 root = Path(__file__).parents[2]
-trained, name, out = Path(sys.argv[1]), sys.argv[2], Path(sys.argv[3])
+trained, pair, name, out = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3], Path(sys.argv[4])
 out.mkdir(parents=True)
 
 binary = (root / "extension/model.bin").read_bytes()
@@ -32,4 +33,16 @@ notice = (root / "NOTICE").read_text()
 (out / "NOTICE").write_text(
     notice[notice.index("extension/model.bin was trained") :].replace("extension/model.bin", "This model", 1)
 )
+
+large = out / "large"
+for model in ("gemma", "qwen"):
+    (large / model).mkdir(parents=True)
+    for file in ("adapter_config.json", "adapter_model.safetensors", "head.pt"):
+        shutil.copy(pair / model / file, large / model)
+for file in ("LICENSE", "NOTICE"):
+    shutil.copy(pair / file, large)
+shutil.copy(root / "LICENSE", large / "LICENSE-CODE")
+for file in ("model.py", "prompts.py", "seen_format.py"):
+    shutil.copy(root / "judge" / file, large)
+(large / "README.md").write_text((root / "tools/hub/judge/README.md").read_text().replace("REPO", name))
 print(f"{name} is ready in {out}")

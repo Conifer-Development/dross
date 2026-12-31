@@ -3,7 +3,7 @@
 Two large models that take a second look at posts the small model in the browser is unsure of. The extension asks this server only if
 the person turned that on and entered its address. Every request and answer is described below.
 
-**The weights are on Hugging Face as [charlesv11/dross-judge](https://huggingface.co/charlesv11/dross-judge).** **It is switched
+**The weights are on Hugging Face as [charlesv11/dross](https://huggingface.co/charlesv11/dross/tree/main/large), in `large/`.** **It is switched
 off for now:** the Dross people install has no second look, and [the trial](#a-small-hosted-trial) isn't running. On posts neither had seen, a second look cut fine posts
 marked from 6.4% to 1.9% and removed 75% of the slop instead of 57%. See [the measurements](../docs/MEASUREMENTS.md).
 
@@ -62,7 +62,7 @@ Scores from another model, precision or prompt need new cut-offs.
 
 This is an inference service, **not** an X client. It doesn't fetch, store or return posts. Run a single process per replica and keep it on a trusted network. Use a recent NVIDIA driver supporting the installed PyTorch CUDA build (tested lab runtime: Python 3.12, torch 2.16 / CUDA 13.2), Linux x86-64, a BF16-capable card with room for weights, merge and activations. For BF16 plan for 80 GB per large model, H200 for both on one GPU. For FP8 both fit one 80 GB H100; for 24 GB see the streaming option below. Each can also have its own visible CUDA index. Two indices do not automatically overlap inference.
 
-Get the trained adapters with `hf download charlesv11/dross-judge --local-dir weights`, which gives `weights/gemma` and `weights/qwen`.
+Get the trained adapters with `hf download charlesv11/dross --include "large/*" --local-dir weights`, which gives `weights/large/gemma` and `weights/large/qwen`.
 The public base alone is not a judge. Each model needs:
 
 * `adapter_config.json` and `adapter_model.safetensors` for the text backbone, plus `head.pt` (PyTorch state_dict of a single Linear(hidden_size, 1) with bias). Never use untrusted weights. Use matched tokenizer, base revision, head and adapter.
