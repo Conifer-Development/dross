@@ -10,7 +10,8 @@ says what counts as slop, and labels, rules and cut-offs follow it. The evidence
   `whole.ts` runs among X's own scripts and only reads the text X cut at "Show more", which X has already loaded.
 - `extension/src/taste.ts`: what one person's marks teach, on their device. `marks.ts` saves and sends them.
 - `server/`: receives the marks people chose to send. It has its own `package.json`.
-- `judge/`: **switched off since 0.8.1, and nothing public should mention it.** The server for a second look, in
+- `judge/`: **switched off since 0.8.1.** The website and the extension don't mention it. Its two models are on the
+  Hugging Face page in `large/`, which says the extension doesn't use them. The server for a second look, in
   Python, with two large models. `seen_format.py` builds the prompt their scores and cut-offs were measured with: don't change what it
   does. Their scales are in `judge/README.md` and their cut-offs in `extension/src/model.ts`. New weights need both again.
 - `site/`: the website, dross.conifer.build. `tools/site.mjs` builds it and the files it hands out. It is one screen: the
@@ -24,7 +25,8 @@ says what counts as slop, and labels, rules and cut-offs follow it. The evidence
   from the same export, new cut-offs in `model.ts`, and a new
   `extension/ordinary.bin` from `tools/train/ordinary.mjs`.
 - `README.md`: `tools/pictures.mjs` draws its banner, popup and graphs. Keep the graphs equal to `docs/MEASUREMENTS.md`.
-- `tools/hub/`: the model's Hugging Face page. `gather.py` puts the upload together. Keep its numbers equal to the model alone.
+- `tools/hub/`: the Hugging Face page, charlesv11/dross, with the small model and the two large ones. `gather.py` puts the upload together.
+  Keep its numbers equal to the model alone.
 
 ## Rules
 

@@ -13,8 +13,8 @@ is technology, because that is where Dross did worst. Half the posts are shorter
 
 The table covers decisions on the device.
 
-**Which posts a second look covers.** The model on the device and two large ones together (Gemma 31B and Qwen 27B, not released
-yet) read 24,000 random posts from 2026. They disagreed on whether to mark 1 in 16. Asking about posts the small model scores
+**Which posts a second look covers.** The model on the device and two large ones together (Gemma 31B and Qwen 27B)
+read 24,000 random posts from 2026. They disagreed on whether to mark 1 in 16. Asking about posts the small model scores
 between -2 and 4, about 1 in 5, covers 96% of those. The first range we tried, -1 to 3, asked about 1 in 10. It found only a third of
 the posts the large models mark and the small one misses, against three quarters now. This compares models with each other. The
 next section tests how often a second look is right.

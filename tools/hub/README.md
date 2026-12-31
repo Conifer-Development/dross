@@ -23,18 +23,27 @@ model-index:
 
 # Dross
 
-A small English model that says how much a post on X **reads like slop**: engagement farming, hollow hype, spam and
-copy-paste advice. It has 27 million weights and runs inside a browser. It is the model in the
-[Dross](https://github.com/Conifer-Development/dross) extension, which cleans an X feed without sending any post anywhere.
+Models that say how much an English post on X **reads like slop**: engagement farming, hollow hype, spam and
+copy-paste advice. [Dross](https://dross.conifer.build) is a free browser extension that cleans an X feed with the small one.
 
-**It is not an AI detector.** It judges how a post reads, not who or what wrote it. People write slop, and AI can write
+| | Size | Where it runs | Slop found when 2% of fine posts are marked | When 5% are |
+| --- | --- | --- | --- | --- |
+| **Dross**, the files on this page | 27 million weights | In the browser, as part of the extension | 56% | 79% |
+| **[Dross large](large/README.md)**, in `large/` | Adapters for Gemma 4 31B and Qwen3.8 27B | On your own server, with about 120 GB of graphics memory | 89% | 96% |
+
+Measured on 4,226 unseen English posts from 2026, half of them under 208 characters. AI readers judged them, not people. The extension
+doesn't use the large models.
+
+**These are not AI detectors.** They judge how a post reads, not who or what wrote it. People write slop, and AI can write
 good posts.
+
+The rest of this page is about the small model. [large/README.md](large/README.md) covers the large ones.
 
 ## Use it
 
 ```sh
 pip install torch transformers huggingface_hub
-hf download REPO --local-dir dross && cd dross
+hf download REPO --exclude "large/*" --local-dir dross && cd dross
 python dross.py "Nobody is talking about this. Bookmark it and follow me for more."
 ```
 
@@ -55,6 +64,7 @@ names. A standard BERT tokenizer gives wrong scores. It reads the first 126 piec
 | `vocab.txt`, `pieces.py` | The 14,000 pieces it knows, and how text is cut into them |
 | `dross.py` | Loads and runs it |
 | `model.bin` | The same model in 8 bits, 27.5 MB, as the extension ships it |
+| `large/` | The two large models, with their own instructions, results and license |
 
 ## How well it works
 
@@ -104,4 +114,4 @@ the 2,400 have a near copy in the larger pool, and leaving them out changes the 
 
 ## License
 
-MIT, like BGE-small-en-v1.5. See `NOTICE`.
+The small model is under the MIT License, like BGE-small-en-v1.5. See `NOTICE`. The large models are under Apache 2.0, see `large/`.
