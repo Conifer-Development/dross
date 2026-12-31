@@ -1,4 +1,4 @@
-// What this tab has seen, used to spot copied posts and repeat authors. It is gone when the tab closes.
+// Per-tab history for copy and author detection expires when the tab closes.
 import type { Engine } from "./engine";
 import type { Post } from "./page";
 
@@ -7,7 +7,7 @@ const LIMIT = 600;
 const COPIES = 3;
 const FLAGGED_POSTS = 3;
 
-/** Forgets the oldest entries above the limit, but never one that is still on the page: that would be made again at once. */
+/** Evict the oldest entries first, skipping posts still on the page to avoid recreating them on the next scan. */
 export function trim<T>(map: Map<string, T>, limit: number, onPage: ReadonlySet<string>): void {
   if (map.size <= limit) return;
   for (const key of map.keys()) {
@@ -16,7 +16,7 @@ export function trim<T>(map: Map<string, T>, limit: number, onPage: ReadonlySet<
   }
 }
 
-/** The start of a text. An emoji counts as two and stays whole. */
+/** Truncate by UTF-16 code units without splitting surrogate pairs. */
 export function cut(text: string, most: number): string {
   return text.slice(0, most).replace(/[\ud800-\udbff]$/, "");
 }
@@ -51,7 +51,7 @@ export class Memory {
     this.seen.set(keyOf(post), entry);
   }
 
-  /** Kept only while a second look is on. A recycled post replaces the old reading, and one locked post takes its author's others along. */
+  /** Retain context only while enabled. Replace recycled entries and exclude all posts from known locked accounts. */
   record(post: Post, eligible: boolean): void {
     if (!post.open) for (const other of this.history.values()) if (other.author === post.author) this.history.delete(other.id);
     if (!eligible) this.history.delete(post.id);
@@ -69,7 +69,6 @@ export class Memory {
       .sort((a, b) => BigInt(a.id) > BigInt(b.id) ? -1 : 1).slice(0, 5);
   }
 
-  /** Call after each look at the page, with the posts on it. */
   tidy(posts: Post[]): void {
     trim(this.seen, LIMIT, new Set(posts.map(keyOf)));
     trim(this.echoes, LIMIT, new Set(posts.map(({ id }) => id)));
@@ -79,7 +78,6 @@ export class Memory {
     return (this.seen.get(keyOf(post))?.copies.size ?? 0) >= COPIES;
   }
 
-  /** Whether this reply mostly says the opened post again. */
   isEcho(post: Post, focused: string | undefined): boolean {
     if (!this.opened || this.opened.id !== focused || post.author === this.opened.author) return false;
     const before = this.echoes.get(post.id);

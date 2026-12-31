@@ -18,11 +18,10 @@
 
 # Dross
 
-Dross is an open source browser extension by [Conifer](https://www.conifer.build) that removes slop, spam and engagement farming from the X
-feed. A small language model reads each post in the browser, so posts stay on the device. Every decision comes with a reason and can be
-undone.
+Dross is an open source browser extension by [Conifer](https://www.conifer.build) that filters slop, spam and engagement
+farming from X. A small language model scores posts in the browser. You can see why Dross hid a post and restore it.
 
-| On 4,226 posts it had never seen | Marked | Removed |
+| On 4,226 held-out posts | Marked | Removed |
 |---|---|---|
 | Slop | 83% | 57% |
 | Good posts, by mistake | 6.4% | 2.1% |
@@ -37,8 +36,8 @@ Half of these posts are under 208 characters. AI readers judged them, not people
 2. Open `chrome://extensions`, switch on Developer mode and leave it on.
 3. Drop the file on that page.
 
-Dross starts at once, also in X tabs that are already open. To update, drop a newer file on the same page. Your settings stay. The same
-steps should work in other browsers built on Chrome, such as Edge and Brave, but we haven't tested those.
+Dross starts in open X tabs. To update, drop the new archive on the same page. Your settings carry over.
+These steps should also work in Edge and Brave, though neither browser has been tested.
 
 ### Firefox
 
@@ -68,32 +67,30 @@ Three settings decide what happens to slop:
 | **Fold** | Fold into one line | Get a label |
 | **Label** | Get a label | Get a label |
 
-- **Reasons.** Each note says why a post was marked, such as "Hook opener" or "Engagement bait". Dross judges how a post reads, not whether
-  AI wrote it.
-- **Undo.** "Not slop" brings a post back. "Allow" leaves its author alone for good.
-- **Personal taste.** Mark posts yourself with the button under each one. Once several marks have something in common, Dross judges similar
-  posts your way.
+- **Reasons.** Each note explains why the post was marked, such as "Hook opener" or "Engagement bait".
+  Dross evaluates how a post reads. It cannot identify who wrote it.
+- **Undo.** "Not slop" restores a post. "Allow" excludes its author from filtering.
+- **Personalization.** Use the button under a post to mark it. Consistent marks can change how Dross scores similar posts.
 - **Scope.** It runs in For You, replies and search. Following and profiles are optional.
 - **No actions on your account.** Dross only changes what you see. It never blocks, mutes, reports or likes anything on X.
 
 ## How it works
 
-1. **A small language model** reads the whole post in the browser and makes the decision. It learned from real posts what slop looks like.
-2. **Signals** look for patterns with a name, such as stock phrases, engagement bait, follow trading, giveaways and copied posts. They explain
-   the decision. Only bait and copies can add to it.
+1. **A small language model** trained on real posts scores the full text in the browser.
+2. **Signals** such as stock phrases, engagement bait, follow trading, giveaways and copies explain the verdict.
+   Only bait and copies can strengthen it.
 
 [The compass](docs/COMPASS.md) defines what counts as slop.
 
 ## Results
 
 Dross was tested once on 4,226 public English posts from 2026 that its model had never seen. Half are under 208 characters. "Marked" means
-labelled, folded or removed, and "fine" means not slop. AI readers judged the posts, not people, and real feeds are harder.
+labelled, folded or removed. "Fine" means the readers classified a post as acceptable. AI readers judged the posts, not people. Real feeds can be harder.
 [The measurements](docs/MEASUREMENTS.md) describe the method and its limits.
 
 ### Slop found at each error rate
 
-A stricter cut-off finds more slop and marks more fine posts by mistake. At 2% of fine posts, the model finds 56% of the slop. At 5%, it
-finds 79%.
+At a cut-off that marks 2% of fine posts by mistake, the model finds 56% of slop. At a 5% error rate, it finds 79%.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/readme/mistakes-dark.png">
@@ -102,8 +99,8 @@ finds 79%.
 
 ### Long posts, cut and whole
 
-X cuts long posts at "Show more", and Dross reads them to the end. This is a separate set of 264 long slop posts and 344 long fine ones. They
-were picked for being hard to judge, so only the difference between the bars is meaningful.
+X truncates long posts at "Show more". Dross reads the full text. This comparison uses 264 long slop posts and 344 long
+fine posts selected for difficulty. Compare the paired results only. The absolute rates do not represent a typical feed.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/readme/long-posts-dark.png">
@@ -112,8 +109,8 @@ were picked for being hard to judge, so only the difference between the bars is 
 
 ## Privacy
 
-Dross reads posts on your device. It has no accounts, ads or analytics. Only one feature sends anything, and it is off by default: **sending
-your marks** to help train Dross. It sends the text and link of each post you mark, and your verdict. Turning it off deletes what you sent.
+Dross reads posts on your device. It has no accounts, ads or analytics. **Sharing marks for training is off by default.**
+If enabled, Dross sends the text and ID of each eligible post you mark, along with your verdict. Turning sharing off deletes submitted marks.
 
 Direct messages and posts from locked accounts are never sent. [PRIVACY.md](PRIVACY.md) has the details.
 
@@ -138,12 +135,12 @@ For Google Chrome and Chromium:
 ```sh
 npm run pack
 dist/linux/install.sh            # asks for your password, then restart the browser
-dist/linux/install.sh --remove   # takes it out again
+dist/linux/install.sh --remove   # uninstall
 ```
 
-A copy you build is signed with your own key, which `npm run pack` makes in `~/.config/dross` the first time, so you update it by building
-again. Copies from this repository's releases will update by themselves, once there are any. If you remove Dross inside the browser instead,
-the browser remembers and won't take it back from this script.
+`npm run pack` creates a signing key in `~/.config/dross` on first use. Rebuild with the same key to update a local installation.
+The Linux installer from GitHub releases supports automatic updates. If you remove Dross through the browser,
+the browser remembers that choice and refuses reinstallation by script.
 
 If X runs in its own app window without a toolbar, click the diamond on any Dross note to open the settings.
 
@@ -157,17 +154,16 @@ npx playwright install chromium
 FIREFOX=/path/to/firefox npm test
 ```
 
-`npm run test:install` checks the Linux installer. It changes system folders, so run it in a sandbox.
+The [Linux installer test](AGENTS.md#boat) changes system folders. Run it only in a sandbox.
 
 </details>
 
 <details>
 <summary><b>Models and training</b></summary>
 
-[tools/train](tools/train/README.md) makes the model in the extension, using rented GPUs. The judged posts aren't in this repo, because they
-belong to their authors. The models are on [Hugging Face](https://huggingface.co/charlesv11/dross): the small one that runs in
-Dross, and two large ones it doesn't use.
-[server](server/README.md) receives the marks people send.
+[Training instructions](tools/train/README.md) cover GPU requirements and model export. The posts belong to their authors
+and are excluded from this repository. [Hugging Face](https://huggingface.co/charlesv11/dross) hosts the browser model
+and two larger models that the extension does not use. The [marks service](server/README.md) handles opt-in submissions.
 
 </details>
 
@@ -178,13 +174,13 @@ Dross, and two large ones it doesn't use.
 - [Plan](docs/PLAN.md): how Dross works and what comes next
 - [Measurements](docs/MEASUREMENTS.md): what has been measured, and what hasn't
 - [Changes](CHANGELOG.md): what is new in each version
-- [Security](SECURITY.md): what Dross promises, and how to report a problem privately
+- [Security](SECURITY.md): security guarantees and private reporting
 
 ## Contributing and support
 
-Report bugs and wrong verdicts in the [issues](https://github.com/Conifer-Development/dross/issues), and security problems
-[privately](SECURITY.md). Every change has to pass the [checks](.github/workflows/check.yml). Please don't add posts from X without their
-authors' consent.
+Report [bugs and wrong verdicts](https://github.com/Conifer-Development/dross/issues/new/choose) or
+[report security issues privately](SECURITY.md). See [Contributing](CONTRIBUTING.md) for the required
+[checks](.github/workflows/check.yml). Never commit X posts without their authors' consent.
 
 ## License
 

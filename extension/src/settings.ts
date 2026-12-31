@@ -11,15 +11,15 @@ export interface Settings {
   surfaces: Record<Surface, boolean>;
   /** Handles, in lower case and without the @, that are never labelled or filtered. */
   allowed: string[];
-  /** Whether marks are sent to the people who make Dross. Off until someone says yes. */
+  /** Sharing marks requires explicit consent. */
   sharing: boolean;
   secondLook: boolean;
   judge: string;
-  /** Whether Dross has asked for that. It asks once. */
+  /** Prompt for consent only once. */
   asked: boolean;
 }
 
-/** No hosted judge yet. */
+/** No default judge endpoint. */
 const JUDGE = "";
 
 export function judgeAddress(input: string): string {
@@ -51,7 +51,6 @@ export const DEFAULTS: Settings = {
   asked: false,
 };
 
-/** A post someone called slop, or not slop. */
 export interface Mark {
   id: string;
   /** Lower case, without the @. Missing in marks from before 0.6.0. */
@@ -79,7 +78,7 @@ export async function readSettings(): Promise<Settings> {
   };
 }
 
-/** One thing to change. The rest stays as it is, whatever another tab does at the same time. */
+/** Apply a single change to avoid overwriting concurrent edits from other tabs. */
 export type Change =
   | { set: Partial<Pick<Settings, "on" | "mode" | "asked" | "judge" | "secondLook">> }
   | { surface: Surface; on: boolean }
@@ -90,7 +89,7 @@ export type Change =
   | { forgetMarks: true }
   | { share: boolean };
 
-/** Asks the background page (marks.ts), which makes one change at a time. Fails when it wasn't saved. */
+/** The background page serializes writes and rejects failed saves. */
 export async function change(what: Change): Promise<void> {
   const answer: { error?: string } | undefined = await chrome.runtime.sendMessage({ change: what });
   if (!answer || answer.error) throw new Error(`Dross couldn't save: ${answer?.error ?? "no answer"}`);
@@ -101,7 +100,7 @@ export async function readMarks(): Promise<Marks> {
   return (marks ?? {}) as Marks;
 }
 
-/** What the marks taught Dross. `undefined` before the first one, or when an update hasn't gone over them yet. */
+/** Unavailable until the first mark or until saved marks are reprocessed after an update. */
 export async function readTaste(): Promise<Taste | undefined> {
   const { taste } = await chrome.storage.local.get("taste");
   const saved = taste as { version: string; learned?: Taste } | undefined;

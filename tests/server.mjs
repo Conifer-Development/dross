@@ -1,5 +1,4 @@
-// Serves the page built like X over HTTPS, with a certificate made on the spot. It also stands in for the service that
-// receives marks: `server/` tests the real one.
+// HTTPS fixture with a temporary certificate and a mock marks receiver. The real service has separate tests in server/.
 import { execFileSync } from "node:child_process";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { createServer } from "node:https";
@@ -9,7 +8,7 @@ import { join } from "node:path";
 const files = { "/fixture.js": "text/javascript", "/fixture.css": "text/css" };
 
 export async function serve() {
-  // Its own folder, so runs at the same time don't swap each other's certificate.
+  // Isolate certificates across concurrent runs.
   const folder = await mkdtemp(join(tmpdir(), "dross-certificate-"));
   const [keyFile, certFile] = [join(folder, "test.key"), join(folder, "test.crt")];
   execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=x.com",

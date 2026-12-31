@@ -1,4 +1,4 @@
-// Opens Chromium and Firefox with Dross installed. Both return the same few calls, so one set of tests covers both.
+// A common tab interface lets the same tests run in Chromium and Firefox.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
@@ -42,9 +42,9 @@ export async function openChromium(port) {
     const page = await context.newPage();
     await page.goto(url);
     return {
-      // Playwright passes one argument, so the rest travel in a list.
+      // Playwright passes a single argument, so pack the rest in an array.
       run: (run, ...args) => page.evaluate(`(${run})(...${JSON.stringify(args)})`),
-      // Chrome 116 draws a tab behind another one so slowly that the picture times out.
+      // Chrome 116 throttles background tabs enough to time out screenshots.
       picture: async (file) => { await page.bringToFront(); await page.screenshot({ path: file }); },
       front: () => page.bringToFront(),
       click: (selector) => page.click(selector),
@@ -65,7 +65,7 @@ export async function openFirefox(port) {
   const options = new firefox.Options().addArguments("-headless", "--width=620", "--height=985").setBinary(binary)
     .setPreference("network.dns.localDomains", "x.com,api-dross.conifer.build")
     .setPreference("network.socket.forcePort", `443=${port}`)
-    // Says yes when Dross asks Firefox whether it may send marks.
+    // Grant Firefox consent to send test marks.
     .setPreference("extensions.webextOptionalPermissionPrompts", false)
     .setPreference("extensions.webextensions.uuids", JSON.stringify({ "dross@conifer.build": uuid }));
   options.setAcceptInsecureCerts(true);

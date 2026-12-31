@@ -34,12 +34,9 @@ copy-paste advice. [Dross](https://dross.conifer.build) is a free browser extens
 Measured on 4,226 unseen English posts from 2026, half of them under 208 characters. AI readers judged them, not people. The extension
 doesn't use the large models.
 
-**These are not AI detectors.** They judge how a post reads, not who or what wrote it. People write slop, and AI can write
-good posts.
+Scores describe how a post reads. They cannot establish authorship.
 
-The rest of this page is about the small model. [large/README.md](large/README.md) covers the large ones.
-
-## Use it
+## Run the browser model
 
 ```sh
 pip install torch transformers huggingface_hub
@@ -83,7 +80,7 @@ and 97% of slop and 4 and 10% of good posts. The cut-offs were chosen on 793 oth
 
 **Give it the whole post.** X shows about 280 characters of a long one and hides the rest behind "Show more". On 264 long slop posts,
 Balanced marked 94% when it read everything and 80% when it read only the visible part. It also marked more of 344 fine long posts,
-61% instead of 49%. Those were picked for being hard to judge, so expect far fewer in a real feed.
+61% instead of 49%. These difficult cases do not represent typical feed rates.
 
 ## Where it fails
 
@@ -91,8 +88,8 @@ Balanced marked 94% when it read everything and 80% when it read only the visibl
 - **Slop without a request in it.** Alarm, "this is insane" openers and secondhand business stories often get through.
 - **Posts under three words.** It learned from none that short. The extension doesn't ask it about those.
 - **Other languages and other sites.** It only learned from English posts on X.
-- **Whose judgment it is.** AI readers taught it and tested it, so it shares their taste. No human panel has checked it.
-- **Who gets marked.** Nobody has measured whether it treats dialects or second-language English unfairly.
+- **Reader bias.** AI readers supplied both training and evaluation labels. No human panel has checked it.
+- **Language bias.** Error rates across dialects and second-language English remain unmeasured.
 
 Use it to fold, sort or label posts for someone who can see the reason and undo it. Don't use it to punish accounts, to
 decide what others may read, or as evidence about a person.

@@ -1,4 +1,4 @@
-"""Last-token Dross checkpoints (the start/main.py training contract)."""
+"""Load Dross checkpoints with a last-token classifier."""
 
 import gc
 import json
@@ -38,7 +38,7 @@ def base_name(adapter):
     with open(Path(adapter) / "adapter_config.json") as f:
         name = json.load(f).get("base_model_name_or_path")
     # PEFT on a detached text submodule may write null. Only infer for
-    # lab controls whose provenance is known; otherwise require explicit base.
+    # checkpoints with known provenance. Otherwise require an explicit base.
     if name and name != "None":
         return name
     return {"base_qwen27": "Qwen/Qwen3.8-27B", "base_gemma31": "google/gemma-4-31B"}[
@@ -64,7 +64,7 @@ def compress(net, mode):
     if mode == "nf4":
         from bitsandbytes.nn import Linear4bit, Params4bit
 
-        # Freeze the list of names, not modules, so weights can be released.
+        # Retain only names so modules can release their weights.
         layers = [
             k
             for k, m in net.named_modules()

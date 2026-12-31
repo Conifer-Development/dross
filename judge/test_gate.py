@@ -1,4 +1,4 @@
-"""Who gets through the gate of a hosted judge. Needs no Modal account. All posts are made up."""
+"""Synthetic access and budget checks with no Modal account required."""
 
 import asyncio
 import json

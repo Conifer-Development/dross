@@ -1,5 +1,4 @@
-// The learned model: loads its file and runs it in the engine. It takes tens of megabytes, so only the background page
-// holds one, and tabs ask it. `tools/train/` makes the file.
+// Share one model across tabs because the weights from tools/train/ occupy tens of megabytes.
 import { Pieces } from "./pieces.ts";
 
 export interface NetworkExports {
@@ -12,19 +11,19 @@ export interface NetworkExports {
   dross_network_floats(layers: number, width: number): number;
 }
 
-/** Weights are stored in groups of this many outputs, and in each group two inputs at a time, as `network.blood` reads them. */
+/** Match the output groups and input pairs expected by `network.blood`. */
 const GROUP = 16;
 const PAIR = 2;
-/** A vector is kept as whole numbers, this many to 1. They end at `MOST`, so that each fits in a byte. */
+/** Scale vector components by `STEPS` and clamp to ±`MOST` to fit signed bytes. */
 export const STEPS = 100;
 const MOST = 127;
 /** Links, names and hashtags don't count. */
 const FEWEST_WORDS = 3;
 
 export interface Reading {
-  /** Above 0 is more like slop than not. */
+  /** Positive scores favor slop. */
   score: number;
-  /** What kind of post it is, as `width` whole numbers. Posts alike in kind have vectors alike. */
+  /** Similar posts have similar vectors of `width` integers. */
   vector: number[];
 }
 
@@ -69,7 +68,7 @@ export class Network {
         !known || places < 128) throw new Error("Dross: invalid model shape");
     this.pieces = new Pieces(new TextDecoder().decode(bytes(size)).split("\n"));
     this.layers = layers;
-    // Copies, so that the rest of the file can go.
+    // Copy the needed slices so the original buffer can be released.
     this.steps = floats(known).slice();
     this.embeddings = bytes(known * width).slice();
     this.places = floats(places * width).slice();
@@ -131,7 +130,7 @@ export class Network {
       const kind = at + size * 4;
       const score = this.wasm.dross_network(this.weights, this.count, this.floats, this.floatCount, at, size,
         kind, width, this.layers, width, this.heads, 0, this.layers);
-      // A new look at the memory, because it may have grown and moved.
+      // Memory growth can invalidate the previous view.
       return { score, vector: Array.from(new Float32Array(this.wasm.memory.buffer, kind, width), (n) => Math.max(-MOST, Math.min(MOST, Math.round(n * STEPS)))) };
     } finally {
       this.wasm.blood_free(at, bytes);

@@ -1,5 +1,4 @@
-// Checks the signals and the model together on posts written for this test. They show what Dross is meant to do. They don't measure how well it
-// does on real posts: see docs/MEASUREMENTS.md for that.
+// Synthetic regression cases for the combined verdict. See docs/MEASUREMENTS.md for accuracy on real posts.
 import { loadEngine, SIGNALS } from "../tools/engine.mjs";
 
 const REPLY = 1, ECHO = 8, REPLY_HEAVY = 16;
@@ -29,7 +28,7 @@ const BAD = [
   ["Day 14 of posting until I get 1000 followers. Follow for daily updates"],
 ];
 
-/** Should be marked on Balanced, and isn't yet. Move one up when it is. */
+/** Known misses on Balanced. */
 const KNOWN_MISSES = [
   ["OpenAI is officially dead. Game over for search"],
 ];

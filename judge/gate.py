@@ -1,7 +1,7 @@
-"""The public door of a hosted judge. It knows who may ask and how much the graphics card may cost.
+"""Enforce access and GPU budget limits without storing or logging posts.
 
-Everyone gets their own address, https://HOST/KEY. The gate knows only the keys' SHA-256. It passes the posts on
-and neither keeps nor logs them. Strangers get a 404 and never start the graphics card."""
+Each https://HOST/KEY URL identifies a caller by the SHA-256 hash of its key.
+Unknown keys return 404 without starting the GPU."""
 
 import asyncio
 import json
@@ -60,7 +60,7 @@ class Gate:
         except (ValueError, RecursionError):
             status, body = 400, b"{}"
         except Exception as error:
-            # Only its kind. The rest may hold a post.
+            # Exception messages may contain post text.
             print(f"gate: {type(error).__name__}", flush=True)
             status, body = 503, b"{}"
         headers = [(b"content-type", b"application/json"), (b"cache-control", b"no-store")]

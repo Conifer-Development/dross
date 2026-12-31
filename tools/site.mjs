@@ -1,8 +1,6 @@
 // Builds the website in dist/site from site/, PRIVACY.md and the extension in dist: npm run build, then npm run site.
 //
-// The Chrome download is made to be dropped on chrome://extensions. Its public key gives it the same id every time, so that
-// dropping a newer one replaces the old one and keeps the person's settings and marks. The store refuses this field, so only
-// this copy has it.
+// The chrome://extensions download needs a stable public key to retain settings and marks across updates. Store uploads reject this field.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { cp, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
@@ -43,7 +41,7 @@ for (const [name, extra] of [["chrome", { key: KEY }], ["firefox", {}]]) {
 
 const escape = (text) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const inline = (text) => escape(text).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2">$1</a>');
-/** The little Markdown that PRIVACY.md uses: headings, paragraphs and lists. */
+/** Markdown subset used by PRIVACY.md. */
 const page = (await readFile("PRIVACY.md", "utf8")).trim().split(/\n{2,}/).map((block) => {
   const [, marks, title] = block.match(/^(#+) (.+)$/) ?? [];
   if (marks) return `<h${marks.length}>${inline(title)}</h${marks.length}>`;

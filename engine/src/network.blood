@@ -1,14 +1,14 @@
-/// Runs the learned model: a small transformer encoder that reads the pieces of a post and gives one number. Above 0 is
-/// more like slop than not. `extension/src/network.ts` cuts the post into pieces and lays the model out in two lists.
+/// The transformer encoder returns a single logit. Positive values favor slop.
+/// `extension/src/network.ts` prepares tokens and the two weight arrays.
 ///
 /// `w` holds whole-number weights: for each layer the query, key, value and output weights and the two halves of the
 /// feed-forward step; then the first of the two last layers. `f` holds the rest, in the order it is used: for each of those
 /// matrices the size of one step and the shift of each output, for each normalization a scale and a shift, and the last layer.
 namespace dross
 
-/// Of the 12 layers. See `docs/MEASUREMENTS.md`.
+/// Layer used for the mean representation in the 12-layer model. See `docs/MEASUREMENTS.md`.
 priv const MIDDLE: u64 = 7
-/// Outputs worked out together. Weights are stored in groups of this many.
+/// The weight layout must match the number of outputs computed together.
 priv const GROUP: u64 = 16
 
 /// Four square projections plus two 4x projections per layer, then the pooler.
@@ -45,7 +45,7 @@ pub fn run_network(w: [i16], f: [f32], mut x: [f32], mut kind: [f32], layers: u6
     let wide = width * inner_width
     for layer in first..end {
         // In the last layer only the start mark feeds the classifier. Keys and
-        // values still need every piece. Keep all rows if we also need the mean.
+        // values still need every piece. The mean also requires all rows.
         let rows = if layer + 1 == layers && layers != MIDDLE { 1 } else { pieces }
         let n = rows * width
         round_rows(x[..], width, mut whole[..], mut sizes[..])
@@ -83,7 +83,7 @@ pub fn run_network(w: [i16], f: [f32], mut x: [f32], mut kind: [f32], layers: u6
         }
     }
     if end != layers { return 0.0 }
-    // The first piece is a mark that has gathered the whole post.
+    // The classifier reads the first token's representation of the entire post.
     round_rows(x[0..width], width, mut whole[..], mut sizes[..])
     dense(w[at..at + square], f[next..next + 2 * width], whole[0..width], sizes[0..1], mut q[0..width])
     next += 2 * width

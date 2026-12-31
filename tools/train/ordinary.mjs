@@ -1,5 +1,4 @@
-// Makes extension/ordinary.bin: how the model sees a mix of public posts, without their text. Dross uses it to keep one
-// person's marks from changing how it reads everything else. Run it again for each new model.
+// Regenerate extension/ordinary.bin for each model. Its text-free reference vectors limit the effect of personal marks.
 //
 //   node tools/train/ordinary.mjs posts.json    where posts.json is a list of { text }, unseen by the measurements
 import { readFile, writeFile } from "node:fs/promises";

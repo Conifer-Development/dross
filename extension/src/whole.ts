@@ -1,8 +1,6 @@
-// Runs among X's own scripts, which is the only place that can see the whole text of a post X cut at "Show more". X has loaded
-// that text already, so nothing is fetched. page.ts asks with the number of a post and gets its text, or no answer.
+// Only X's page context exposes text behind "Show more". Read already loaded text by post ID without a network request.
 import { ANSWER, ASK } from "./page";
 
-/** What React keeps for each part of the page. */
 interface Part {
   memoizedProps?: any;
   memoizedState?: any;
@@ -10,22 +8,21 @@ interface Part {
   return?: Part | null;
 }
 
-/** How far to look. On the home feed the post is 64 steps above its text, elsewhere nearer. */
+/** On the home feed the post can be 64 levels above the text in the React tree. */
 const STEPS = 200;
 const HOOKS = 30;
-/** Tells an older copy of this script to leave. */
 const LEAVE = "dross-whole-leave";
 
 function wholeText(body: Element, id: string): unknown {
   const key = Object.keys(body).find((name) => name.startsWith("__reactFiber$"));
   let part = key ? (body as unknown as Record<string, Part>)[key] : undefined;
   for (let step = 0; part && step < STEPS; step++, part = part.return ?? undefined) {
-    // React keeps two versions and the page may hold the older one. The number says whether it is the right post.
+    // React retains two versions. Check the post ID in case the DOM references the older one.
     for (const version of [part, part.alternate]) {
-      // The older site hands the post down. A repost or quote holds the other post inside.
+      // The older site passes the post through props, nesting reposts and quotes.
       const post = version?.memoizedProps?.tweet;
       for (const one of [post, post?.retweeted_status, post?.quoted_status]) if (one?.id_str === id) return one.note_tweet?.text;
-      // The newer site keeps it in the state of the part that draws the text.
+      // The newer site stores the full text in the rendering component’s hook state.
       let hook = version?.memoizedState;
       for (let i = 0; hook && i < HOOKS; i++, hook = hook.next) {
         const data = hook.memoizedState?.snapshot?.data;
@@ -39,7 +36,7 @@ function wholeText(body: Element, id: string): unknown {
 
 function answer(event: Event): void {
   let text: unknown;
-  // X can change any of this. Then the part on the page has to do.
+  // Fall back to visible text if X changes its internal layout.
   try { text = wholeText(event.target as Element, (event as CustomEvent).detail); } catch { return; }
   if (typeof text === "string") event.target!.dispatchEvent(new CustomEvent(ANSWER, { detail: text }));
 }

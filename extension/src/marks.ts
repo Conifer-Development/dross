@@ -1,22 +1,19 @@
-// Runs in the background page: saves changes, learns from marks, and sends them to the people who make Dross if the person
-// agreed. Each of the three waits for its own turn, so that two tabs can't undo each other's changes and a slow connection
-// holds up nothing.
+// Separate queues serialize writes across tabs without blocking storage or learning on network requests.
 import { cut } from "./memory";
 import type { Network, Reading } from "./network.ts";
 import { readMarks, readSettings, type Change, type Mark, type Marks, type Settings } from "./settings";
 import { Learner, MOST_LESSONS } from "./taste.ts";
 
 const RECEIVER = "https://api-dross.conifer.build/marks";
-/** What the receiver takes at once. See server/src/index.ts. */
+/** Batch limit in server/src/index.ts. */
 const MOST_AT_ONCE = 20;
 const MOST_TEXT = 4000;
 const PATIENCE = 15_000;
 
-/** What still has to be sent. */
 interface Outbox {
-  /** Posts whose mark is new, changed or taken back, each with a number that tells a later change from the one being sent. */
+  /** Revision numbers distinguish edits made during a pending upload. */
   posts: Record<string, number>;
-  /** The names under which this copy sent marks that must be deleted. */
+  /** Previous sender IDs with pending deletion requests. */
   forget: string[];
 }
 type Readings = Record<string, Reading>;
@@ -26,12 +23,11 @@ const version = chrome.runtime.getManifest().version;
 const read = async <T>(key: string, other: T): Promise<T> => ((await store.get(key))[key] as T | undefined) ?? other;
 const readOutbox = () => read<Outbox>("outbox", { posts: {}, forget: [] });
 
-/** How many posts are waiting to be sent. */
 export async function readUnsent(): Promise<number> {
   return Object.keys((await readOutbox()).posts).length;
 }
 
-/** Runs one thing after another. One that fails doesn't stop the next. */
+/** A failed operation must not block the queue. */
 function queue(): <T>(run: () => Promise<T>) => Promise<T> {
   let last: Promise<unknown> = Promise.resolve();
   return (run) => {
@@ -42,7 +38,7 @@ function queue(): <T>(run: () => Promise<T>) => Promise<T> {
 }
 const changing = queue(), learning = queue(), sending = queue();
 
-/** Fulfilled when the change is saved. Learning and sending come after. */
+/** Resolve after storage commits, before learning or uploading. */
 export async function applyChange(what: Change, wake: () => Promise<Network>): Promise<void> {
   await changing(() => save(what));
   if (!("mark" in what || "unmark" in what || "forgetMarks" in what || "share" in what)) return;
@@ -51,7 +47,7 @@ export async function applyChange(what: Change, wake: () => Promise<Network>): P
 
 async function save(what: Change): Promise<void> {
   if ("mark" in what) {
-    // The newest go last.
+    // Reinsert the post last so a revised mark counts as the newest.
     const { [what.mark.id]: _, ...others } = await readMarks();
     await store.set({ marks: { ...others, [what.mark.id]: what.mark } });
     return post([what.mark]);
@@ -80,7 +76,7 @@ async function update(some: Partial<Settings>): Promise<void> {
   await store.set({ preferences: { ...(await readSettings()), ...some } });
 }
 
-/** Only posts that anyone can read are ever sent. */
+/** Only public posts are eligible for upload. */
 async function post(marks: Mark[]): Promise<void> {
   if (!(await readSettings()).sharing) return;
   const outbox = await readOutbox();
@@ -100,18 +96,18 @@ async function loadLearner(): Promise<Learner> {
   return new Learner(await file.arrayBuffer());
 }
 
-/** Reads the marked posts it hasn't read in this version, then works out what they teach. */
+/** Recompute features for marks missing scores from this version. */
 async function learn(wake: () => Promise<Network>): Promise<void> {
   const marks = Object.values(await readMarks()).slice(-MOST_LESSONS);
   if (!marks.length) return store.remove(["readings", "taste"]);
   const before = await read<{ version: string; all: Readings }>("readings", { version, all: {} });
   const all: Readings = {};
   for (const { id, text } of marks) {
-    // A new version may have another model.
+    // Model scores can change between versions.
     let reading = before.version === version ? before.all[id] : undefined;
     if (!reading) {
       reading = (await wake()).read(text);
-      // Lets posts on a page go in between.
+      // Yield to posts waiting in active tabs.
       await new Promise((done) => setTimeout(done));
     }
     if (reading) all[id] = reading;
@@ -121,7 +117,7 @@ async function learn(wake: () => Promise<Network>): Promise<void> {
   await store.set({ readings: { version, all }, taste: { version, learned: (await learner).learn(lessons) } });
 }
 
-/** Call when the background page starts. After an update the marks have to be read again. */
+/** Reprocess saved marks on startup after an update. */
 export async function start(wake: () => Promise<Network>): Promise<void> {
   await changing(adopt);
   const taste = await read<{ version?: string }>("taste", {});
@@ -129,7 +125,7 @@ export async function start(wake: () => Promise<Network>): Promise<void> {
   await send();
 }
 
-/** Before 0.6.0, marks were examples to export. Dross didn't note who could read those posts, so they are never sent. */
+/** Pre-0.6.0 examples lack visibility metadata and must never be sent. */
 async function adopt(): Promise<void> {
   const examples = await read<Record<string, Omit<Mark, "open">> | undefined>("examples", undefined);
   if (!examples) return;
@@ -138,7 +134,7 @@ async function adopt(): Promise<void> {
   await store.remove("examples");
 }
 
-/** Sends what is waiting. What fails stays, for the next time Dross wakes or something is marked. */
+/** Retry pending uploads on the next background wake or mark. */
 export function send(): Promise<void> {
   return sending(async () => {
     for (const sender of (await readOutbox()).forget) {
@@ -160,7 +156,7 @@ export function send(): Promise<void> {
   });
 }
 
-/** The next marks to send, if there are any and sending them is still all right. */
+/** Check consent again before sending each batch. */
 async function pack() {
   const waiting = Object.entries((await readOutbox()).posts).slice(0, MOST_AT_ONCE);
   if (!waiting.length || !(await readSettings()).sharing || !(await maySend())) return undefined;
@@ -176,13 +172,13 @@ async function pack() {
 
 export const POST_DATA = ["websiteContent", "personalCommunications"];
 
-/** Firefox asks people itself, and they can take it back in its settings. */
+/** Firefox users can revoke consent in browser settings. */
 export async function maySend(): Promise<boolean> {
   const { data_collection } = await chrome.permissions.getAll() as { data_collection?: string[] };
   return !data_collection || POST_DATA.every((key) => data_collection.includes(key));
 }
 
-/** Whether it is done with. What the receiver will never take is, or it would hold up everything after it. */
+/** Permanent rejections must not block later uploads. */
 async function call(method: string, body: unknown): Promise<boolean> {
   const answer = await fetch(RECEIVER, {
     method, body: JSON.stringify(body), headers: { "content-type": "application/json" }, credentials: "omit",

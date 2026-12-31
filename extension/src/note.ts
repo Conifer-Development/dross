@@ -1,5 +1,3 @@
-// What Dross adds to a post: a line above it that says why it is marked, or stands in for it when it is folded, and a button
-// in its own row of buttons that marks it as slop.
 import { isDark } from "./page";
 
 const BASE = `
@@ -31,7 +29,6 @@ button { display: grid; place-items: center; width: 34px; height: 34px; margin: 
 button:hover { background: var(--tint); color: var(--mark); }
 svg { width: 19px; height: 19px; }
 `;
-/** The tilted square of a note, with a bar in it: take this away. */
 const ICON = "M12 3.2 20.8 12 12 20.8 3.2 12ZM8.5 12h7";
 
 export interface Action {
@@ -45,7 +42,6 @@ export interface Note {
   text: string;
   folded: boolean;
   actions: Action[];
-  /** Something to decide once, below the line. */
   question?: { text: string; actions: Action[] };
 }
 
@@ -66,7 +62,6 @@ export function createNote({ text, folded, actions, question }: Note): HTMLEleme
   return host("dross-note", NOTE, note);
 }
 
-/** The button that marks a post as slop. */
 export function createButton(run: () => void): HTMLElement {
   const button = createAction({ name: "", label: "Mark as slop", run });
   button.title = "Mark as slop";

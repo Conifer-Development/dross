@@ -27,7 +27,7 @@ const releases = await serveReleases();
 const profile = await mkdtemp(join(tmpdir(), "dross-"));
 
 /**
- * Starts Chrome the way a person does, with no switches about extensions, and checks which version of Dross runs, if any.
+ * Start Chrome without extension flags to exercise normal installation.
  * Give `before` when `expected` is an update to fetch. Returns whether the browser switched to it without a restart.
  */
 async function start(expected, before) {
@@ -50,12 +50,12 @@ async function start(expected, before) {
     if (before) await requestUpdate(context);
     // Chrome unpacks an extension after the page has opened, and Dross then starts in it without a reload.
     let state;
-    // It switches to an update once the extension is idle. Looking opens one of its pages, so look seldom.
+    // Chrome updates idle extensions. Poll sparingly because each check opens an extension page.
     for (let i = 0; i < (before ? 3 : 16); i++) {
       await wait(before ? 4000 : 500);
       const [slop, fine] = await page.evaluate(() => fixture.read());
       state = { removed: !slop.visible, fine: fine.visible, version: await installed(context) };
-      // Nothing should turn up later either, so checking for no Dross waits 4 seconds.
+      // Allow 4 seconds for delayed installation before asserting absence.
       if (expected && state.removed && state.version === expected) break;
       if (!expected && i === 7) break;
     }
@@ -125,7 +125,7 @@ try {
   await start(version);
   console.log(`Install: Dross ${version} runs with no clicks, in a tab that was already open`);
 
-  // A download that broke off must not touch the working copy.
+  // Interrupted downloads must preserve the working copy.
   const before = placed();
   assert.equal(before.trim().split("\n").length, before.includes("/usr/share/chromium/") && before.includes("/usr/share/google-chrome/") ? 3 : 2);
   for (const damage of ["rm *.json", "truncate -s 1000000 dross.crx", "sed -i s/external_crx/external/ *.json"]) {

@@ -1,4 +1,4 @@
-// Runs the service against a real D1 database on this computer.
+// Exercise the service against a local D1 database.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";

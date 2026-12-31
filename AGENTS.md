@@ -6,20 +6,21 @@ says what counts as slop, and labels, rules and cut-offs follow it. The evidence
 
 - `engine/`: the scorer, in Blood. The order of signals in `score.blood` must match `SIGNALS` in `extension/src/engine.ts`
   and `tools/engine.mjs`.
-- `extension/`: the page script and popup, in TypeScript. Only `page.ts` knows X's markup, for X's older and newer site.
-  `whole.ts` runs among X's own scripts and only reads the text X cut at "Show more", which X has already loaded.
-- `extension/src/taste.ts`: what one person's marks teach, on their device. `marks.ts` saves and sends them.
-- `server/`: receives the marks people chose to send. It has its own `package.json`.
-- `judge/`: **switched off since 0.8.1.** The website and the extension don't mention it. Its two models are on the
-  Hugging Face page in `large/`, which says the extension doesn't use them. The server for a second look, in
-  Python, with two large models. `seen_format.py` builds the prompt their scores and cut-offs were measured with: don't change what it
-  does. Their scales are in `judge/README.md` and their cut-offs in `extension/src/model.ts`. New weights need both again.
-- `site/`: the website, dross.conifer.build. `tools/site.mjs` builds it and the files it hands out. It is one screen: the
-  headline and the downloads. `tests/site.mjs` installs that file and checks it cleans a feed with no setup.
+- `extension/`: TypeScript content scripts and popup. Keep both versions of X's markup in `page.ts`.
+  `whole.ts` runs in X's page context and reads only text already loaded behind "Show more".
+- `extension/src/taste.ts`: learns from marks on the device. `marks.ts` saves and sends marks.
+- `server/`: receives opt-in marks. It has its own `package.json`.
+- `judge/`: Python server for a second review by two large models. **Disabled since 0.8.1.**
+  Keep it out of the website and extension copy. The Hugging Face page in `large/` must state that the
+  extension does not use these models. Preserve the behavior of `seen_format.py`. Its prompt determines
+  the measured scores and cut-offs. Recalculate both scales (`judge/README.md`) and cut-offs
+  (`extension/src/model.ts`) for new weights.
+- `site/`: `tools/site.mjs` builds dross.conifer.build and the downloads. Keep the headline and downloads
+  on one screen. `tests/site.mjs` installs the download and checks filtering without setup.
 - `npm run build` leaves the second look out. `node tools/build.mjs --second-look` builds a copy with it in `dist/second-look`, and
   `DIST=dist/second-look` tests that copy.
-- `tests/`: installs Dross in Chromium and Firefox on a page built like each of X's sites. Its posts are made up.
-- `extension/src/model.ts`: the learned model and how it decides together with the signals. Scripts import this same file.
+- `tests/`: Chromium and Firefox integration tests use synthetic posts and fixtures for both versions of X.
+- `extension/src/model.ts`: combines the model score with signals. Measurement scripts import the same file.
 - `tools/`: build, packing, release, training and measuring scripts. After changing phrases, points, features or the model,
   rerun `tools/measure.mjs` and update the table. A new `extension/model.bin` needs a new `tests/network.json`
   from the same export, new cut-offs in `model.ts`, and a new
@@ -31,9 +32,10 @@ says what counts as slop, and labels, rules and cut-offs follow it. The evidence
 ## Rules
 
 - Dross hides posts on the page. It never blocks, mutes, reports, likes or calls X's endpoints for the user.
-- Send marks only for posts the person marked and only if they agreed to send marks.
-- The Dross people install has no second look. Should it return: only with a separate yes may Dross send unsure posts to the
-  chosen server, with a public quote, picture count and up to five earlier public posts by that author from this tab. Never send names, handles or identifiers for this.
+- Send marks only with consent and only for posts the user marked.
+- Standard builds exclude server review. If restored, require separate consent before sending uncertain posts to
+  the chosen server. Context may include a public quote, picture count and up to five earlier public posts by
+  the same author from this tab. Never include names, handles or identifiers in these requests.
 - Never send direct messages, locked posts or posts whose visibility is unknown. `PRIVACY.md` says what is sent. Keep it true.
 - Every hidden post has a reason the user can see and undo.
 - Say "reads like slop", never "written by AI". The evidence doesn't support the second claim.

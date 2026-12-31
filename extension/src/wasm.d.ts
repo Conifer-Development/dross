@@ -4,5 +4,5 @@ declare module "*.wasm" {
   export default bytes;
 }
 
-/** False in the Dross people install: tools/build.mjs leaves the second look out. */
+/** tools/build.mjs excludes the second look from standard builds. */
 declare const SECOND_LOOK: boolean;
