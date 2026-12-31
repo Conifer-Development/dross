@@ -3,6 +3,7 @@
 <p align="center">
   <a href="https://github.com/Conifer-Development/dross/actions/workflows/check.yml"><img src="https://github.com/Conifer-Development/dross/actions/workflows/check.yml/badge.svg?branch=main" alt="Checks"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-3bbbee?labelColor=101214" alt="MIT license"></a>
+  <a href="https://huggingface.co/charlesv11/dross"><img src="https://img.shields.io/badge/models-Hugging_Face-3bbbee?labelColor=101214" alt="Models on Hugging Face"></a>
   <a href="#installation"><img src="https://img.shields.io/badge/browsers-Chrome_%C2%B7_Firefox-3bbbee?labelColor=101214" alt="Browsers: Chrome and Firefox"></a>
 </p>
 
@@ -164,7 +165,8 @@ FIREFOX=/path/to/firefox npm test
 <summary><b>Models and training</b></summary>
 
 [tools/train](tools/train/README.md) makes the model in the extension, using rented GPUs. The judged posts aren't in this repo, because they
-belong to their authors.
+belong to their authors. The models are on [Hugging Face](https://huggingface.co/charlesv11/dross): the small one that runs in
+Dross, and two large ones it doesn't use.
 [server](server/README.md) receives the marks people send.
 
 </details>
@@ -193,5 +195,5 @@ Dross is released under the [MIT license](LICENSE). Some phrase lists come from 
 
 <p align="center">
   <a href="https://www.conifer.build"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/mark.svg"><img src="assets/readme/mark-light.svg" width="44" alt="Conifer"></picture></a><br>
-  Made by <a href="https://www.conifer.build">Conifer</a> &nbsp;·&nbsp; <a href="https://x.com/coniferbuild">X</a>
+  Made by <a href="https://www.conifer.build">Conifer</a> &nbsp;·&nbsp; <a href="https://x.com/coniferbuild">X</a> &nbsp;·&nbsp; <a href="https://huggingface.co/charlesv11/dross">Hugging Face</a>
 </p>

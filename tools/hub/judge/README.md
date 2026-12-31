@@ -1,23 +1,8 @@
----
-license: apache-2.0
-language: en
-base_model:
-  - google/gemma-4-31B
-  - Qwen/Qwen3.8-27B
-pipeline_tag: text-classification
-library_name: peft
-tags:
-  - lora
-  - spam-detection
-  - engagement-bait
-  - social-media
----
-
-# Dross judge
+# Dross large
 
 Two large models that together say how much a post on X **reads like slop**: engagement farming, hollow hype, spam and
-copy-paste advice. They give a second look at posts that the small model in Dross, a browser extension for X, is unsure of. You run
-them on your own server.
+copy-paste advice. You run them on your own server. The [Dross extension](https://dross.conifer.build) doesn't use them: it runs the
+small model on [the main page](https://huggingface.co/REPO).
 
 **This is not an AI detector.** It judges how a post reads, not who or what wrote it. People write slop, and AI can write good
 posts.
@@ -37,7 +22,7 @@ You need about 120 GB of graphics memory, such as one H200, or two 80 GB cards w
 
 ```sh
 pip install torch==2.16.0 transformers==5.27.1 peft==0.22.0 flash-linear-attention==0.6.2 huggingface_hub
-hf download REPO --local-dir dross-judge && cd dross-judge
+hf download REPO --include "large/*" --local-dir dross && cd dross/large
 ```
 
 ```python
@@ -75,7 +60,7 @@ The results are weighted to an ordinary mix with 4.3% slop. Removing starts at 0
 | | Slop marked | Slop removed | Fine posts marked | Fine posts removed |
 | --- | --- | --- | --- | --- |
 | Dross on the device | 83% | 57% | 6.4% | 2.1% |
-| With a second look at 1 post in 5 | 85% | 75% | 1.9% | 0.8% |
+| These two on the 1 post in 5 it is unsure of | 85% | 75% | 1.9% | 0.8% |
 | These two models on every post | 89% (85-92) | 79% (73-84) | 2.1% | 0.8% |
 
 AI readers (Opus, Neon and, for three of the four sets, Astra) judged the posts by one written guide.
