@@ -8,7 +8,7 @@ import { DIST, openChromium, openFirefox } from "./browsers.mjs";
 import { serve } from "./server.mjs";
 
 const SLOP = "Nobody is talking about this.\n\nAI is a game changer.\n\nLet that sink in.\n\nBookmark this and follow me for more.";
-/** The model finds this one a little like slop. */
+/** Borderline local score. */
 const BORDERLINE = "Consistency beats talent every single time.";
 const FINE = "Finally fixed the bug that's been haunting me since Tuesday. It was a typo.";
 const PLAIN = "We planted tomatoes along the south wall and the cat has already dug up two.";
@@ -62,7 +62,7 @@ async function test({ name: browser, x, popup }, newer, inbox, judge) {
   };
   const setNewer = () => x.run((value) => { fixture.newer = value; }, newer);
   const show = async (page) => { await x.run((p) => fixture.show(p), page); return read(); };
-  /** Does something, then waits until what it saved has reached every page. Some choices save nothing: those take a second. */
+  /** Wait for saved changes to propagate across tabs. Unsaved actions use a fixed delay. */
   const saving = async (act) => {
     await popup.run(() => {
       window.saved = new Promise((done) => {
@@ -90,7 +90,7 @@ async function test({ name: browser, x, popup }, newer, inbox, judge) {
 
   await setNewer();
   const feed = [post(1, "guru", SLOP), post(2, "ana", FINE), post(3, "bot", BORDERLINE),
-    // Dross can't tell who you are on the newer site yet: see docs/MEASUREMENTS.md.
+    // The signed-in handle is unknown on the newer site (docs/MEASUREMENTS.md).
     post(4, "Me", newer ? "The kettle broke, so tea waits until Thursday." : SLOP),
     post(5, "ben", FINE, { quote: SLOP }), post(6, "cat", "", { quote: SLOP })];
 
@@ -267,7 +267,7 @@ async function test({ name: browser, x, popup }, newer, inbox, judge) {
     const unseen = "Bitcoin dominance keeps climbing while alts bleed.", other = "Their cat sleeps in the sink whenever it rains.";
     assert.deepEqual(await show({ posts: [post(57, "d", unseen), post(58, "ben", other)] }), [plain, plain]);
     await show({ posts: seen.map((text, i) => post(540 + i, `coin${i}`, text)) });
-    // It may catch the last ones by itself before they are marked.
+    // Automatic detection may flag later posts before manual marking.
     for (const i of seen.keys()) if ((await x.run(() => fixture.markable()))[i]) await saving(() => x.run((n) => fixture.mark(n), i));
     await until("it has learned", async () => (await stored("taste"))?.learned);
     const total = Object.keys(await stored("marks")).length;
@@ -332,7 +332,7 @@ async function test({ name: browser, x, popup }, newer, inbox, judge) {
     await choose("#forget");
   });
 
-  /** The model folds each of these, but isn't sure. All differ, because Dross decides about copies without asking. */
+  /** The local model folds these borderline posts. Distinct texts avoid the local copy check. */
   const LINES = ["Small steps become big wins.", "Your future self is watching you.", "Nobody remembers the person who almost tried.",
     "Comfort is the enemy of growth.", "Protect your energy like your money.", "Winners focus on winning.", "Fear fades once you begin.",
     "Hard mornings build easy evenings.", "Learn the rules, then rewrite them.", "Kindness costs nothing and returns everything.",
@@ -342,9 +342,9 @@ async function test({ name: browser, x, popup }, newer, inbox, judge) {
     "Nothing changes until you change something.", "Discipline is remembering what you want.", "Money follows those who solve problems.",
     "Work quietly and let results speak.", "Ideas are cheap, execution is priceless."];
   const [ONE, TWO, THREE, FOUR, FIVE, SIX] = LINES.slice(18);
-  /** The model reads this one as fine, but isn't sure either. */
+  /** Below the local threshold but still uncertain. */
   const maybe = "Make every day count.";
-  /** The model is sure of this one, so nobody has to be asked. */
+  /** A confident local score skips remote review. */
   const SURE = "Say hi and gain 500 followers today. Follow everyone who likes your reply.";
   const switchJudge = async (on) => {
     await popup.front();
@@ -354,7 +354,7 @@ async function test({ name: browser, x, popup }, newer, inbox, judge) {
     return read();
   };
   const sent = () => judge.calls.flatMap(({ posts }) => posts);
-  /** The Dross people install has no second look. The copy that npm run build -- --second-look makes has one. */
+  /** Only --second-look builds include remote review. */
   const lookStep = looks ? step : () => undefined;
   if (!looks) await step("has no second look, also not after an update from a version that had one", async () => {
     assert.equal(await popup.run(() => document.querySelector("#secondLook, #judge")), null);
@@ -392,7 +392,7 @@ async function test({ name: browser, x, popup }, newer, inbox, judge) {
     await show({ posts: [post(812, "someone", TWO)] });
     await wait(300);
     assert.deepEqual(sent(), []);
-    // From here on, the page says whose it is the way the older site does. Nobody has seen how the newer one says it.
+    // Simulate the older site's account menu because the newer signed-in layout is unverified.
     await x.run(() => { fixture.named = true; });
   });
 
@@ -414,7 +414,7 @@ async function test({ name: browser, x, popup }, newer, inbox, judge) {
     judge.answer = ({ text }) => text === maybe ? 1 : 0;
     const posts = [post(830, "Writer", LINES[0] + " @neverSend https://t.co/a1B2 mobile.x.com/neverSend/status/1", { quote: "Secret quote", quoteAuthor: "hush", quoteLocked: true, picture: true }),
       post(831, "friend", maybe, { quote: "An open quote on netflix.com/title/7. See...x.com/neverSend https://x.com:443/neverSend x.com?u=neverSend", quoteAuthor: "quoted" }),
-      // Dross saw this account locked, so nothing it remembered of it may go along.
+      // Exclude all cached posts from accounts observed to be locked.
       post(832, "shy", LINES[17])];
     await show({ path: "/topic/status/800", posts });
     await until("the second look labels a visible post", async () => (await read())[1].note?.includes("second look"));
@@ -429,7 +429,7 @@ async function test({ name: browser, x, popup }, newer, inbox, judge) {
     for (const { method, url, headers } of judge.calls) {
       assert.deepEqual([method, url, headers.cookie, headers.referer], ["POST", "/v1/score", undefined, undefined]);
     }
-    // Of a long post the judge gets the start, and no character in halves.
+    // Truncation must preserve whole Unicode characters.
     await show({ posts: [post(833, "lengthy", LINES[16], { more: true, whole: `${LINES[16]} ${"🔥".repeat(3000)}` })] });
     await until("the long post goes too", async () => sent().length === 4);
     const long = sent()[3].text;
@@ -462,7 +462,7 @@ async function test({ name: browser, x, popup }, newer, inbox, judge) {
     await until("it folds a likely one", async () => /second look/.test((await read()).at(-1).note));
     const likely = (await read()).at(-1);
     assert.deepEqual([likely.visible, likely.buttons], [false, ["Show", "Not slop"]]);
-    // On the screen, a folded line stays a line, however sure the answer is.
+    // A late verdict must leave visible folded lines in place.
     judge.answer = () => 1;
     judge.delay = 300;
     await show({ posts: [post(872, "reading", LINES[3])] });
@@ -636,7 +636,7 @@ async function test({ name: browser, x, popup }, newer, inbox, judge) {
 
   await step("keeps up with a long page", async () => {
     const posts = Array.from({ length: 300 }, (_, i) => post(1000 + i, `u${i}`, `${FINE} ${i} ${SLOP}`));
-    // Measured while the model is still answering, which is when a page is busiest.
+    // Measure during inference to capture peak page activity.
     const judged = async () => (await reports()).reduce((sum, tab) => sum + tab.read, 0);
     const before = await judged();
     await x.front();
@@ -746,7 +746,7 @@ async function test({ name: browser, x, popup }, newer, inbox, judge) {
     assert.equal((await show({ posts: [post(91, "guru", SLOP), post(92, "bot", BORDERLINE)] }))[0].visible, false);
     await popup.run(() => { setTimeout(() => chrome.management.uninstallSelf(), 50); });
     installed = false;
-    // Nothing on the page changes. Dross looks every 2 seconds whether it is still installed.
+    // An idle page relies on the 2-second installation check.
     await wait(3000);
     assert.deepEqual(await read(), [plain, plain]);
   });
@@ -757,8 +757,7 @@ async function test({ name: browser, x, popup }, newer, inbox, judge) {
 await mkdir("shots", { recursive: true });
 const browsers = [openChromium, openFirefox].filter((open) => !process.env.ONLY || open.name === process.env.ONLY);
 const results = await Promise.allSettled(browsers.flatMap((open) => ["older", "newer"].filter((site) => (process.env.SITE ?? site) === site).map(async (site) => {
-  // Each run deliberately takes its inbox offline. Isolate that outage
-  // from simultaneous runs, just as the CI matrix does.
+  // Isolate the simulated receiver outage from concurrent runs.
   const server = await serve(), judge = await fakeJudge();
   try {
     const browser = await open(server.port);

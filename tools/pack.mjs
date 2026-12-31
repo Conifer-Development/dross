@@ -1,8 +1,6 @@
-// Packs dist/chrome into dist/linux, a folder that installs Dross on Linux with no clicks, and writes the update file that
-// Chrome checks every few hours. Run `npm run build` first.
+// Package dist/chrome as a Linux installer and update manifest in dist/linux after npm run build.
 //
-// The signing key decides the extension's id. It is made once, outside this repo, and must be kept: an update signed with
-// another key is a different extension. DROSS_KEY gives another place for it.
+// Keep the signing key outside the repository. Changing it changes the extension ID and breaks updates. DROSS_KEY overrides its path.
 import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, sign } from "node:crypto";
 import { copyFile, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -17,7 +15,7 @@ const out = "dist/linux";
 const u16 = (n) => { const b = Buffer.alloc(2); b.writeUInt16LE(n); return b; };
 const u32 = (n) => { const b = Buffer.alloc(4); b.writeUInt32LE(n); return b; };
 
-/** A zip of a folder, with some files swapped. The fixed date makes the same files give the same zip. */
+/** A fixed timestamp makes the archive reproducible. */
 async function zip(folder, swapped) {
   const entries = await readdir(folder, { recursive: true, withFileTypes: true });
   const paths = entries.filter((e) => e.isFile()).map((e) => join(e.parentPath, e.name)).sort();
@@ -79,7 +77,7 @@ await writeFile(join(out, "updates.xml"), `<?xml version="1.0" encoding="UTF-8"?
 </gupdate>
 `);
 await copyFile("tools/install.sh", join(out, "install.sh"));
-// The installer checks these, so that half a download never replaces a working copy.
+// The installer verifies checksums before replacing an existing copy.
 const sum = async (file) => `${createHash("sha256").update(await readFile(join(out, file))).digest("hex")}  ${file}\n`;
 await writeFile(join(out, "SHA256SUMS"), await sum("dross.crx") + await sum(`${id}.json`));
 console.log(`Packed Dross ${version} as ${id} in ${out}`);

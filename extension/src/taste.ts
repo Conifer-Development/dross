@@ -1,6 +1,4 @@
-// Learns what one person calls slop from the posts they marked. The model stays as it is. Marks move its score for posts of the
-// same kind, within two limits. Few ordinary posts may change sides. And what it learned must hold for marks it left out,
-// because marks that have nothing in common teach nothing, and acting on them would hide good posts: see docs/MEASUREMENTS.md.
+// Personal marks adjust scores without retraining the model. Require held-out accuracy and limit changes on ordinary posts (docs/MEASUREMENTS.md).
 import { STEPS } from "./network.ts";
 
 export interface Lesson {
@@ -9,7 +7,7 @@ export interface Lesson {
   slop: boolean;
 }
 
-/** What the marks come to: how far a kind of post moves up or down. */
+/** Score adjustments learned from personal marks. */
 export interface Taste {
   weights: number[];
   start: number;
@@ -20,17 +18,17 @@ export interface Taste {
 
 /** How strongly one mark counts. */
 const TRUST = 20;
-/** Added to how much ordinary posts vary, so that no single direction counts endlessly. */
+/** Regularization limits the influence of low-variance directions. */
 const EVEN = 0.03;
-/** Of the ordinary posts that read as fine, this share may turn into slop, and the other way round. */
+/** Maximum fraction of ordinary posts allowed to cross the decision boundary in either direction. */
 const MOST_UP = 0.02;
 const MOST_DOWN = 0.05;
-/** What it learned from the other marks must be right about this share of those it left out, and about two at least. */
+/** Require this fraction of held-out corrections and at least two correct predictions. */
 const HOLDS = 0.25;
 const FEWEST = 2;
-/** It leaves out one in this many at a time. */
+/** Hold out one mark in each group of this size. */
 const PARTS = 10;
-/** The newest marks that count. More would take seconds to learn. */
+/** Limit training to recent marks to avoid multi-second delays. */
 export const MOST_LESSONS = 300;
 
 /** How far each mark on an author moves the score of their other posts, and how many marks count. Of posts that read as slop,
@@ -43,7 +41,7 @@ export function leanOfAuthor(balance: number): number {
   return AUTHOR * Math.max(-MOST_AUTHOR, Math.min(MOST_AUTHOR, balance));
 }
 
-/** How far the taste moves a post's score. Above 0 is towards slop. */
+/** Positive adjustments favor slop. */
 export function lean(taste: Taste, vector: number[]): number {
   let sum = taste.start;
   for (let i = 0; i < vector.length; i++) sum += taste.weights[i]! * vector[i]!;
@@ -58,7 +56,7 @@ export class Learner {
   private readonly scores: Float32Array;
   private readonly posts: Float64Array[];
   private readonly average: Float64Array;
-  /** Turns a vector so that the ways in which ordinary posts differ anyway count little. */
+  /** Downweight directions with high variance among ordinary posts. */
   private readonly rows: Float64Array[];
   private readonly width: number;
   private readonly size: number;
@@ -85,12 +83,12 @@ export class Learner {
     const usual = spread.reduce((sum, row, i) => sum + row[i]!, 0) / width;
     for (let i = 0; i < width; i++) spread[i]![i]! += EVEN * usual;
     this.rows = split(spread);
-    // Makes the usual ordinary post 1 long.
+    // Scale similarities by the mean squared length of the reference vectors.
     this.size = 1;
     this.size = fine.reduce((sum, post) => sum + dot(this.turn(post), this.turn(post)), 0) / fine.length;
   }
 
-  /** `undefined` when the marks teach nothing yet. */
+  /** No adjustment until the marks support a prediction. */
   learn(lessons: Lesson[]): Taste | undefined {
     const recent = lessons.slice(-MOST_LESSONS);
     const turned = recent.map(({ vector }) => this.turn(Float64Array.from(vector, (n) => n / STEPS)));
@@ -101,7 +99,7 @@ export class Learner {
     return { ...taste, up: holds.up ? taste.up : 0, down: holds.down ? taste.down : 0 };
   }
 
-  /** Leaves out some marks at a time, and looks whether the rest would have put right what the model had wrong about them. */
+  /** Measure how often the remaining marks correct model errors on held-out marks. */
   private check(lessons: Lesson[], turned: Float64Array[], alike: Float64Array[]): { up: boolean; down: boolean } {
     const wrong = lessons.map(({ score, slop }) => (score >= 0) !== slop);
     const right = { up: 0, down: 0 }, all = { up: 0, down: 0 };
@@ -132,7 +130,7 @@ export class Learner {
     };
   }
 
-  /** The largest part of the move, up to all of it, that lets no more than `most` of the posts change sides. */
+  /** Largest adjustment factor up to 1 that changes at most `most` classifications. */
   private limit(moves: number[], way: 1 | -1, most: number): number {
     const needed: number[] = [];
     let posts = 0;
@@ -143,7 +141,7 @@ export class Learner {
       if (move * way > 0) needed.push(-score / (move * way));
     });
     needed.sort((a, b) => a - b);
-    // Just under what the first post too many would need.
+    // Stay below the next threshold to respect the limit.
     return Math.min(1, (needed[Math.floor(posts * most)] ?? 1) * 0.999);
   }
 
@@ -165,7 +163,7 @@ function dot(a: Float64Array, b: Float64Array): number {
   return sum;
 }
 
-/** The lower triangle whose product with itself is `matrix` (Cholesky). Works in place. */
+/** In-place Cholesky factorization, matrix = L Lᵀ. */
 function split(matrix: Float64Array[]): Float64Array[] {
   matrix.forEach((row, i) => {
     for (let j = 0; j <= i; j++) {
@@ -178,7 +176,7 @@ function split(matrix: Float64Array[]): Float64Array[] {
   return matrix;
 }
 
-/** Solves `rows` turned on its side times the answer = `right`. */
+/** Solve rowsᵀ x = right. */
 function turnBack(rows: Float64Array[], right: Float64Array): Float64Array {
   const out = Float64Array.from(right);
   for (let i = out.length - 1; i >= 0; i--) {
@@ -198,7 +196,7 @@ function solve(alike: Float64Array[], lessons: Lesson[]): Float64Array {
   }, 0);
   for (let before = cost(pull), round = 0; round < 50; round++) {
     const chance = lessons.map(({ score }, i) => 1 / (1 + Math.exp(-(score + dot(alike[i]!, pull)))));
-    // Roots keep the matrix the same on both sides of its diagonal.
+    // Square roots preserve matrix symmetry.
     const root = chance.map((p) => Math.sqrt(p * (1 - p) + 1e-6));
     const gap = lessons.map(({ slop }, i) => Number(slop) - chance[i]! - pull[i]!);
     const rows = split(alike.map((row, i) => row.map((n, j) => n * root[i]! * root[j]! + (i === j ? 1 : 0))));

@@ -1,5 +1,4 @@
-/* Firefox stops the page script at once when Dross is removed, and takes this file away too. Posts come back and notes
-   disappear without any script. Chrome keeps the file, and the script tidies up. */
+/* Firefox removes this stylesheet and stops the script on uninstall. Chrome keeps the stylesheet, so the script restores the page. */
 [data-dross-hidden] { display: none !important; }
 dross-note { display: block; }
 dross-mark { display: inline-flex; }

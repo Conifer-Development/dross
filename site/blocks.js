@@ -1,5 +1,4 @@
-// The picture in the opening: a feed of post cards made of square blocks, as in Conifer's own posts. The slop card slides out,
-// as in Dross's icon, and crumbles into the stream below. Nothing here touches the page: a picture is one brightness per block.
+// Each frame stores one brightness value per block, independent of the DOM.
 
 /** From the darkest block to the lightest. The fourth is Conifer's cyan. */
 const RAMP = [[6, 44, 66], [14, 92, 138], [31, 146, 200], [59, 187, 238], [122, 212, 250], [200, 238, 252], [240, 248, 252]];
@@ -10,7 +9,7 @@ export function ink(b) {
   const at = clamp(b) * (RAMP.length - 1), i = Math.min(RAMP.length - 2, at | 0);
   return RAMP[i].map((q, n) => Math.round(mix(q, RAMP[i + 1][n], at - i)));
 }
-/** The same numbers every time, so the picture is the same on every visit. */
+/** Deterministic positions keep frames consistent across visits. */
 const dice = (seed) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
 const bell = (r) => Math.sqrt(-2 * Math.log(r() + 1e-9)) * Math.cos(6.2832 * r());
 
@@ -20,7 +19,7 @@ export const FEED = { w: CARD.w + CARD.deep + 10, h: 5 * PITCH + (CARD.w >> 1) +
 const CARDS = [{ lines: [27, 20] }, { lines: [24, 28] }, { lines: [28, 28], slop: true }, { lines: [28, 14] }, { lines: [22, 26] }];
 /** In seconds: the cards are built, the slop one slides out by OUT columns, and then it crumbles from the right as far as LEFT. */
 const BUILT = 1.7, SLIDE = 2, GO = 2.7, OUT = 16, LEFT = 25, FALL = 2.2;
-/** From here on the slop card keeps crumbling and the stream keeps moving. Any moment after this shows the whole idea. */
+/** After this point the animation can serve as a still frame. */
 export const SETTLED = 7.2;
 
 /** The blocks of one card, seen from the front left. The front comes last, so it covers the top and the side. */
@@ -65,7 +64,7 @@ export class Scene {
     this.at.fill(0);
     this.stream(t);
     const out = Math.round(OUT * ease((t - SLIDE) / 0.8)), loose = [];
-    // The lowest first, because each card hangs in front of the one below it.
+    // Draw the lowest card first so each card overlaps the one below it.
     for (const { n, slop, blocks } of this.cards.toReversed()) {
       const on = t / BUILT - n * 0.05;
       for (const p of blocks) {
@@ -73,7 +72,7 @@ export class Scene {
         if (e <= 0) continue;
         const c = this.c + p.c + (slop ? out : 0), r = this.r + 4 + p.r + n * PITCH + (slop ? out >> 1 : 0);
         if (slop && p.c + p.off * 3 > LEFT) {
-          // Spread evenly over one fall, so that they trickle and never bunch up.
+          // Stagger the particles over one fall to avoid clumping.
           const since = t - GO - (1 - p.c / (CARD.w + CARD.deep)) * 1.6 - ((p.wait / 0.6) % 1) * FALL;
           if (since > 0) { loose.push([p, c, r, since]); continue; }
         }
@@ -83,7 +82,7 @@ export class Scene {
       }
     }
     for (const [p, c, r, all] of loose) {
-      // Fewer blocks than the card had, or the fall would look like a wall. Each one breaks off again and again.
+      // Reuse a subset of blocks to keep the falling stream sparse.
       if (p.wait > 0.6) continue;
       const since = all % FALL, x = c + (5 + 8 * p.fall) * since + p.off * 3 * since, y = r - 4 * since * p.fall + 24 * since * since * p.fall, [top, bottom] = this.edges(x), floor = mix(top, bottom, p.wait * 1.6);
       if (y < floor) this.lay(Math.round(x), Math.round(y), clamp(p.b * 0.75 + 0.3, 0.2, 0.95) * (all < FALL ? 1 : clamp(since * 5)));

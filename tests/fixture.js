@@ -1,4 +1,4 @@
-// Draws posts with the parts of X's markup that Dross reads, for its older site and its newer one. Every post here is made up.
+// Synthetic posts reproduce both generations of X markup.
 const column = document.querySelector("main");
 const make = (tag, attributes = {}, ...children) => {
   const node = document.createElement(tag);
@@ -7,7 +7,7 @@ const make = (tag, attributes = {}, ...children) => {
   return node;
 };
 
-/** `named` makes the newer site say whose browser it is, as the older one does. `newer` picks the markup X moved signed-out visitors to in 2026. */
+/** `named` simulates the older site's account menu on the newer layout introduced in 2026. */
 window.fixture = { opened: 0, newer: false, named: false };
 const POSTS = 'article[data-testid="tweet"]:not(article article), li > div > [data-navigation-stop]';
 const PROFILE = document.querySelector("header").innerHTML;
@@ -77,7 +77,6 @@ function cell(post) {
   return node;
 }
 
-/** Adds a post below the others, as X does while you scroll. */
 fixture.add = (post) => fixture.articles().at(-1).closest('li, [data-testid="cellInnerDiv"]').after(cell(post));
 
 /** Shows a page of posts without loading a new document, as X does. */
@@ -101,7 +100,6 @@ fixture.recycle = (index, { id, author, text }) => {
   node.querySelector('[data-testid="tweetText"]').replaceWith(body(text));
 };
 
-/** What a person sees: for each post, whether it is visible and what Dross wrote above it. */
 fixture.read = () => fixture.articles().map((node) => {
   const note = node.previousElementSibling;
   const root = note?.localName === "dross-note" && note.getClientRects().length ? note.shadowRoot : undefined;
@@ -117,12 +115,11 @@ fixture.press = (index, name) => {
   [...root.querySelectorAll("button")].find((b) => (b.textContent || b.ariaLabel) === name).click();
 };
 
-/** Whether each post has the button that marks it as slop, and presses one. */
 const markOf = (node) => node.querySelector("dross-mark")?.shadowRoot.querySelector("button");
 fixture.markable = () => fixture.articles().map((node) => markOf(node)?.getClientRects().length > 0);
 fixture.mark = (index) => markOf(fixture.articles()[index]).click();
 
-/** Leaves the page as an older Dross would that was stopped before it could tidy up. */
+/** Simulate an interrupted extension cleanup. */
 fixture.leaveBehind = (page) => { sessionStorage.leftover = JSON.stringify({ page, newer: fixture.newer }); location.reload(); };
 if (sessionStorage.leftover) {
   const { page, newer } = JSON.parse(sessionStorage.leftover);

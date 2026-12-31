@@ -1,7 +1,7 @@
-/// Scores a post. One signal is never enough to hide a post, however strong it is.
+/// A single signal cannot hide a post.
 namespace dross
 
-/// Bit numbers in the result. `extension/src/engine.ts` names them for people, in the same order.
+/// Bit positions must match SIGNALS in extension/src/engine.ts and tools/engine.mjs.
 pub const STOCK_PHRASES: u32 = 0
 pub const HOOK: u32 = 1
 pub const CONTRAST_TEMPLATE: u32 = 2
@@ -25,7 +25,7 @@ pub const QUESTION_BAIT: u32 = 19
 pub const REPLY_FARM: u32 = 20
 pub const MILESTONE: u32 = 21
 
-/// What the page knows and the text doesn't show.
+/// Context supplied by the page.
 pub const IS_REPLY: u32 = 1
 pub const IS_COPIED: u32 = 2
 pub const IS_REPEAT_AUTHOR: u32 = 4
@@ -94,9 +94,9 @@ pub fn score(post: str, context: u32, off: u32, level: u32) -> Result {
     t.add(HASHTAG_WALL, when(tags >= 5 || (tags >= 3 && tags * 2 >= words), 30))
     t.add(MENTION_WALL, when(count_marked(text, 0x40) >= 5, 30))
     t.add(HIDDEN_CHARACTERS, when(c.hidden >= 2, 35))
-    // Strangers do write the same few words, such as "congrats on the new job", so that alone isn't enough.
+    // Short phrases such as "congrats on the new job" often match by chance.
     t.add(COPIED_TEXT, when(context & IS_COPIED != 0, if words < 8 { 35 } else { 50 }))
-    // A record of flagged posts adds to a finding. It never makes one.
+    // Author history can strengthen an existing verdict only.
     t.add(REPEAT_AUTHOR, when(context & IS_REPEAT_AUTHOR != 0 && t.count > 0, 20))
 
     let l = limits(level)
@@ -158,7 +158,7 @@ priv fn is_listicle(text: [u8]) -> bool {
     let opens = digits > 0 && digits <= 3 && digits < line.len() && line[digits] == 0x20
     let ends_open = line.len() > 0 && line[line.len() - 1] == 0x3a
     if !opens && !(ends_open && has_number(line)) { return false }
-    // The thing counted comes soon after the number, so only the start of a line that opens with one matters.
+    // Limit the search to the words immediately after the opening number.
     let head = if opens { line[0..std.num.min(line.len(), digits + 40)] } else { line }
     count_phrases(head, LISTED, 1) > 0
 }

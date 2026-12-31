@@ -1,10 +1,10 @@
-"""A small hosted trial on Modal. The graphics card is off until someone asks and goes off again after five quiet minutes.
+"""Modal trial with on-demand GPU startup and a five-minute idle timeout.
 
-  modal deploy trial.py            put it online
-  python trial.py invite NAME      make an address for one person. It is printed once and works after the next deploy
-  python trial.py remove NAME      take it back, also from the next deploy
+  modal deploy trial.py            deploy the service
+  python trial.py invite NAME      print a new URL once, effective on the next deploy
+  python trial.py remove NAME      revoke access on the next deploy
   python trial.py spent            hours used
-  modal app stop dross-judge       switch everything off
+  modal app stop dross-judge       stop the service
 
 Before the first deploy: make a proxy token (`modal workspace proxy-tokens create`, then `allow` it for the environment) and save
 it with the first people in the secret `dross-judge-gate` as CARD_KEY, CARD_SECRET and PEOPLE={}.
@@ -44,7 +44,7 @@ if modal.is_local():
 
 
 def used(folder="/hours"):
-    """Seconds the graphics card was on: today (UTC) and in all. Each start has its own file."""
+    """GPU seconds today (UTC) and overall, with a separate file per start."""
     today, total = 0, 0
     for file in Path(folder).glob("*.json"):
         seconds = json.loads(file.read_text())["seconds"]
@@ -83,7 +83,7 @@ class Card:
         hours.commit()
 
     def watch(self):
-        """Counts the hours, and ends a server that can't answer any more so that Modal starts a new one."""
+        """Track GPU time and let Modal replace an unresponsive server."""
         import urllib.request
 
         ready = False
@@ -155,13 +155,13 @@ class Door:
             async with state["session"].post(card + "/v1/score", data=body, headers=headers) as answer:
                 if answer.status in (200, 400, 413):
                     return answer.status, await answer.read()
-                # A sleeping card answers 503, and being asked wakes it. Anything else is a mistake of ours.
+                # A 503 wakes an idle GPU. Other errors indicate a configuration failure.
                 if answer.status != 503:
                     print(f"gate: the card answered {answer.status}", flush=True)
                 return 503, b"{}"
 
         gate = Gate(json.loads(os.environ["PEOPLE"]), ask, allowed)
-        # The address holds the person's key, so no access log.
+        # Access logs would expose the key in the URL.
         server = uvicorn.Server(uvicorn.Config(gate, host="0.0.0.0", port=8000, access_log=False, log_level="critical", lifespan="off", ws="none", limit_concurrency=64))
         threading.Thread(target=server.run, daemon=True).start()
 
@@ -170,7 +170,7 @@ def command(what="", name=""):
     from hashlib import sha256
     from secrets import token_urlsafe
 
-    # Modal shows nobody a saved secret again, so this computer keeps who has a key. It holds no keys.
+    # Modal cannot return saved secrets. Keep only the access list locally, without raw keys.
     book = Path.home() / ".config/dross/judge-people.json"
     people = json.loads(book.read_text()) if book.exists() else {}
     if what == "spent":

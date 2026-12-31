@@ -1,12 +1,11 @@
-// Cuts a post into the pieces the learned model knows. The model was trained on exactly this, so `words` and `read` in
-// `tools/train/pieces.py` must do the same.
+// Tokenization must match `words` and `read` in tools/train/pieces.py.
 
 /** Marks that don't show, skin tones and accents. */
 const DROP = /[\u00ad\u200b-\u200f\u2028-\u202e\u2060-\u2064\ufe00-\ufe0f\ufeff\u{1f3fb}-\u{1f3ff}\u0300-\u036f\u0483-\u0489\u20d0-\u20ff]/gu;
 const PLAIN: Record<string, string> = { "‘": "'", "’": "'", "“": '"', "”": '"', "`": "'", "\r": "\n" };
 const EMOJI = "\\u2190-\\u2bff\\u3030\\u303d\\u{1f000}-\\u{1faff}";
 const LETTER = "\\p{L}\\p{Nl}\\p{No}";
-/** What Python calls a space, which is a little more than JavaScript does. */
+/** Python treats additional characters as whitespace. */
 const SPACE = "\\s\\x1c-\\x1f\\x85";
 const TOKEN = new RegExp(
   `https?://[^${SPACE}]+|@[${LETTER}\\p{Nd}_]+|\\n[${SPACE}]*|[0-9]+|[${EMOJI}]|[${LETTER}]+|[^${SPACE}]`, "gu");

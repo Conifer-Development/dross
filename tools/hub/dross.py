@@ -1,4 +1,4 @@
-"""Score English X posts with the Dross model: how much does each read like slop, spam or engagement farming?
+"""Score English X posts for slop, spam and engagement farming.
 
 pip install torch transformers huggingface_hub
 python dross.py "Nobody is talking about this. Bookmark it and follow me for more."
@@ -26,7 +26,7 @@ class Dross:
 
     @torch.inference_mode()
     def score(self, posts: list[str], batch: int = 64) -> list[float]:
-        """One number a post, before any sigmoid. Higher reads more like slop. Compare it with MARK and REMOVE."""
+        """Return one logit per post. Higher scores favor slop. See MARK and REMOVE."""
         scores = []
         for start in range(0, len(posts), batch):
             rows = [read(post, self.vocab) for post in posts[start : start + batch]]

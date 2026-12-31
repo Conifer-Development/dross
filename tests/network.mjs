@@ -5,7 +5,7 @@ import { Network } from "../extension/src/network.ts";
 import { readFile } from "node:fs/promises";
 import { loadEngine } from "../tools/engine.mjs";
 
-/** The file keeps one byte for each weight, which moves scores a little: about 0.30 at most here, on text no one would post. */
+/** Byte quantization shifts scores by up to about 0.30 on these synthetic inputs. */
 const CLOSE = 0.35;
 
 const { network } = await (await loadEngine()).loadModel();

@@ -1,6 +1,5 @@
 @font-face { font-family: "Inter Tight"; src: url(/inter-tight.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
 @font-face { font-family: Newsreader; src: url(/newsreader-italic.woff2) format("woff2"); font-style: italic; font-display: swap; }
-/* The look of Conifer's Migration Fund, Ambassadors and Ask Conifer posts: black, warm white, and cyan for the point. */
 :root {
   color-scheme: dark;
   --page: #000; --well: #101214; --ink: #f5f3ef; --soft: #a9aaa9; --edge: #1f2224; --edge-2: #34383b; --cyan: #3bbbee;
@@ -26,7 +25,7 @@ nav, .links { display: flex; gap: 28px; font-size: 15px; }
 nav a, .links a { padding-block: 8px; color: var(--soft); text-decoration: none; }
 nav a:hover, .links a:hover { color: var(--ink); }
 
-/* Set like the posts: an italic line, the point in large cyan, and a plain line under it. */
+/* Keep the canvas behind the copy within the hero stacking context. */
 .hero { position: relative; overflow: clip; isolation: isolate; }
 .hero .top { position: absolute; inset: 0 0 auto; background: none; }
 .scene { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
@@ -53,7 +52,7 @@ code { padding: 2px 8px 3px; border-radius: 6px; background: var(--well); font: 
 .links a { display: inline-flex; align-items: center; gap: 7px; }
 .links svg { width: 16px; height: 16px; fill: currentColor; }
 .links a:last-child svg { width: 19px; height: 19px; }
-/* For people who need the motion to stop. It shows when the pointer or the Tab key reaches it. */
+/* Reveal the motion control on hover or keyboard focus. */
 .pause { position: absolute; right: 20px; bottom: 14px; padding: 6px 10px; border: 0; background: #000; color: var(--soft); font: inherit; font-size: 13px; opacity: 0; cursor: pointer; }
 .pause:hover, .pause:focus-visible { opacity: 1; }
 

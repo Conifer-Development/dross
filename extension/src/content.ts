@@ -1,4 +1,3 @@
-// Runs on X: scores each post as it appears, then removes it, folds it, labels it or leaves it alone.
 import { CONTEXT, Engine, TAUGHT, type Result } from "./engine";
 import type { Question } from "./judge";
 import { secondVerdict, UNSURE } from "./model";
@@ -11,9 +10,8 @@ import {
 } from "./settings";
 import { lean, leanOfAuthor, type Taste } from "./taste.ts";
 
-/** page.css hides what carries this. */
 const HIDDEN = "data-dross-hidden";
-/** A new copy of this script tells an older one to leave, for instance after an update. */
+/** An update can inject a new script before the previous one stops. */
 const LEAVE = "dross-leave";
 const SCORES = 1000;
 const REMOVED = 200;
@@ -22,7 +20,7 @@ const PATIENCE = 10_000;
 /** How often to check that Dross is still installed. */
 const CHECK = 2000;
 
-/** What a post marked as slop gets, whatever the model says. */
+/** Manual marks override the model. */
 const MARKED: Result = { verdict: "strong", kind: "slop", reasons: ["You marked it"] };
 const COPIED: Result = { verdict: "strong", kind: "slop", reasons: ["Copy of a post you marked"] };
 
@@ -33,13 +31,13 @@ const FATES: Fate[] = ["keep", "label", "fold", "remove"];
 
 interface Look {
   key: string;
-  /** The post and its text. When only what stands around it changed, the last score holds until the new one is here. */
+  /** Reuse the previous score while a change to context alone is being evaluated. */
   about: string;
   port?: chrome.runtime.Port;
   score?: number;
 }
 
-/** What may leave the device: names become "@someone", links to X go, and little more than the judge reads. */
+/** Redact handles as "@someone", strip X links and truncate text before sending it to the judge. */
 function words(text: string, most: number): string | undefined {
   const clean = text.replace(/(?<!\w|\w[.-])(?:https?:\/\/)?(?:[a-z0-9-]+\.)*(?:(?:x|twitter)\.com|t\.co)\.?(?::\d+)?[/?#][\w\-.~:/?#@!$&'*+,;=%…]*/gi, "")
     .replace(/[@\uFF20]\w+/g, "@someone").trim();
@@ -47,21 +45,20 @@ function words(text: string, most: number): string | undefined {
 }
 
 interface Drawn {
-  /** What the note depends on. The post is drawn again only when this changes. */
+  /** Redraw the note only when its inputs change. */
   key: string;
   note?: HTMLElement;
-  /** The button in the post's own row of buttons. */
   button?: HTMLElement;
   hidden?: Element;
 }
 
-/** What is the same for every post in one look at the page. */
+/** Shared state for one page scan. */
 interface View {
   active: boolean;
   replies: boolean;
   focused: string | undefined;
   own: string | undefined;
-  /** Whether posts here may go for a second look. Without your handle Dross could send your own locked posts. */
+  /** Without the signed-in handle, Dross could send the user's own locked posts. */
   asks: boolean;
 }
 
@@ -70,7 +67,7 @@ interface Outcome {
   reply: boolean;
   result: Result | undefined;
   fate: Fate;
-  /** Whether a second look is on its way, which may still clear it. */
+  /** A pending second look can still clear the post. */
   waiting: boolean;
 }
 
@@ -80,11 +77,9 @@ interface Removed {
   reasons: string[];
 }
 
-/** What the popup shows about this tab. */
 export interface Report {
-  /** Posts Dross judged, so that a clean feed doesn't look like a broken extension. */
+  /** Distinguish a clean feed from an inactive extension. */
   read: number;
-  /** Posts the model hasn't answered for yet. */
   waiting: number;
   labelled: number;
   removed: { id: string; author: string; text: string; reasons: string[] }[];
@@ -92,7 +87,7 @@ export interface Report {
 
 class Dross {
   private readonly memory: Memory;
-  /** Off until they are read. */
+  /** Keep filtering off until settings load. */
   private settings: Settings = { ...DEFAULTS, on: false };
   private marks: Marks = {};
   private taste: Taste | undefined;
@@ -100,29 +95,26 @@ class Dross {
   private readonly authors = new Map<string, number>();
   /** Marked texts long enough to recognize a copy of. */
   private prints: { print: bigint; slop: boolean }[] = [];
-  /** By text, because comparing takes a while with many marks. */
+  /** Cache by text to avoid comparing every mark on each scan. */
   private readonly verdicts = new Map<string, boolean | undefined>();
   private reads = 0;
   private readonly drawn = new Map<Element, Drawn>();
-  /** Posts the person chose to see. */
   private readonly shown = new Set<string>();
-  /** Posts marked in this tab. They keep a line that can take the mark back. */
+  /** Keep Undo available for posts marked in this tab. */
   private readonly justMarked = new Set<string>();
   private lastMarked: string | undefined;
-  /** The page changes far more often than a post does, so a score is kept until what it depends on changes. */
+  /** Reuse scores across unrelated DOM changes. */
   private readonly scores = new Map<string, { key: string; result: Result }>();
-  /** What the model makes of each text. "waiting" until the background page answers, and `undefined` if it can't. */
+  /** "waiting" indicates an outstanding request and `undefined` a failed one. */
   private readonly learned = new Map<string, Reading | "waiting" | undefined>();
-  /** Texts to ask about and where they are, one at a time, so that a long page in one tab doesn't hold up another. */
+  /** Limit each tab to one request at a time so long feeds cannot monopolize the model. */
   private readonly questions = new Map<string, Element>();
   private readonly looks = new Map<Element, Look>();
   private readonly eligible = new Set<Element>();
-  /** What a second look may do at most to a post that was on the screen when the answer came. */
+  /** Limit late changes to posts already on screen. */
   private readonly most = new Map<string, Fate>();
-  /** Whether something was saved that this page hasn't read yet. */
   private stale = false;
   private asking = false;
-  /** The text the model is reading now. */
   private asked: string | undefined;
   private readonly read = new Set<string>();
   private readonly labelled = new Set<string>();
@@ -142,13 +134,13 @@ class Dross {
   start(): void {
     document.dispatchEvent(new Event(LEAVE));
     document.addEventListener(LEAVE, () => this.stop(), { once: true });
-    // Firefox stops an older copy before it can tidy up, and its marks would hide posts that nothing can show again.
+    // Firefox can stop the previous script before cleanup, leaving hidden posts without a working Show button.
     for (const ours of document.querySelectorAll("dross-note, dross-mark")) ours.remove();
     for (const hidden of document.querySelectorAll(`[${HIDDEN}]`)) hidden.removeAttribute(HIDDEN);
     this.observer.observe(document.documentElement, {
       childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ATTRIBUTES,
     });
-    // Listen first, so that no change falls between reading and listening.
+    // Subscribe before reading settings to avoid missing concurrent changes.
     onStorageChange(() => { this.stale = true; void this.readAll(); });
     void this.readAll();
     chrome.runtime.onMessage.addListener((message, _sender, reply) => {
@@ -158,7 +150,7 @@ class Dross {
       if (wrong) this.mark(wrong.post, wrong.reply, false);
       if (message.report) reply(this.report());
     });
-    // Chrome doesn't tell a page that an extension was removed, and a page nobody touches never changes.
+    // Chrome sends no removal event, and an idle page may never trigger another scan.
     this.check = setInterval(() => { if (!isInstalled()) this.stop(); }, CHECK);
   }
 
@@ -170,14 +162,14 @@ class Dross {
       if (!settings.on || !settings.secondLook || settings.judge !== this.settings.judge) this.forgetLooks();
       if (settings.mode !== this.settings.mode) this.most.clear();
       [this.settings, this.taste, this.stale] = [settings, taste, false];
-      // The background page may have dropped these because of this very change.
+      // The settings change may have invalidated queued requests in the background page.
       for (const [article, look] of this.looks) {
         if (look.score !== undefined) continue;
         look.port?.disconnect();
         this.looks.delete(article);
       }
       this.remember(marks);
-      // The browser may have put the model away. Fetching it now is quicker than when the first post is there.
+      // Preload the model in case the browser unloaded it while idle.
       if (settings.on) chrome.runtime.sendMessage("wake").catch(() => undefined);
       this.scanSoon();
     } catch (error) {
@@ -191,13 +183,12 @@ class Dross {
     for (const { author, slop } of Object.values(marks)) {
       if (author) this.authors.set(author, (this.authors.get(author) ?? 0) + (slop ? 1 : -1));
     }
-    // The newest first, because a later mark counts more than an earlier one.
+    // Newer marks take precedence.
     this.prints = Object.values(marks).reverse().map(({ text, slop }) => ({ print: this.engine.fingerprint(text), slop }))
       .filter(({ print }) => print !== 0n);
     this.verdicts.clear();
   }
 
-  /** What the person said about this post, or about one with nearly the same text. */
   private verdictOn(post: Post): boolean | undefined {
     const own = this.marks[post.id];
     if (own) return own.slop;
@@ -209,14 +200,13 @@ class Dross {
     return this.verdicts.get(post.text);
   }
 
-  /** Without Dross the page works as X made it, so when something breaks, nothing may stay hidden. */
+  /** Restore hidden posts on failure so the feed remains usable. */
   private fail(error: unknown): void {
     if (this.stopped) return;
     if (isInstalled()) console.error("Dross stopped on this page. Reload it to start again.", error);
     this.stop();
   }
 
-  /** Puts the page back as X made it. */
   private stop(): void {
     this.stopped = true;
     clearInterval(this.check);
@@ -248,7 +238,7 @@ class Dross {
       replies: place === "replies", focused: focusedId(), own, asks: this.settings.secondLook && own !== undefined && knowsTab(),
     };
     const posts = [...document.querySelectorAll(POST)].map((article) => ({ article, post: readPost(article) }));
-    // X takes articles away, and also turns them into something else.
+    // X removes articles and reuses them for different posts.
     const articles = new Set(posts.map(({ article }) => article));
     for (const [article] of this.drawn) if (!articles.has(article)) this.undraw(article);
     // Record every post first, so that all copies in a thread are judged alike.
@@ -264,7 +254,7 @@ class Dross {
     for (const { article, post } of posts) {
       const outcome = this.judge(article, post, view);
       if (!outcome) continue;
-      // X can show one post twice. The one that is hidden most needs its way back.
+      // If X shows a post twice, keep the more restrictive result available for undo.
       const before = outcomes.get(outcome.post.id);
       if (!before || FATES.indexOf(outcome.fate) > FATES.indexOf(before.fate)) outcomes.set(outcome.post.id, outcome);
     }
@@ -282,7 +272,7 @@ class Dross {
     trim(this.removed, REMOVED, ids);
     trim(this.most, SCORES, ids);
     const texts = new Set(view.active ? readable.map(({ text }) => text) : []);
-    // Posts that left the page would hold up the ones on it.
+    // Discard stale requests so they cannot delay visible posts.
     for (const text of this.questions.keys()) {
       if (texts.has(text) || text === this.asked) continue;
       this.questions.delete(text);
@@ -312,7 +302,7 @@ class Dross {
     const key = JSON.stringify([post.id, post.author, post.open, post.text, fate, result?.reasons, mark?.slop, fresh, asking, view.active]);
     this.draw(article, key, fate, () => ({
       note: fate !== "keep" || fresh ? createNote(this.describe(post, reply, fate, result, mark?.slop, asking)) : undefined,
-      // A post that has a note has its choices there.
+      // The note already includes the controls.
       button: view.active && fate === "keep" && !mark ? createButton(() => this.mark(post, reply, true)) : undefined,
     }));
     return { post, reply, result, fate, waiting: look?.port !== undefined };
@@ -342,12 +332,12 @@ class Dross {
     };
   }
 
-  /** Clear cases go. Uncertain ones get the gentler treatment one step down. */
+  /** Uncertain verdicts use the next less restrictive action. */
   private decide(post: Post, result: Result | undefined): Fate {
     if (!result || result.verdict === "fine") return "keep";
-    // The post someone opened stays open, and so does one they asked to see.
+    // Keep explicitly opened or restored posts visible.
     if (this.settings.mode === "label" || isOpened(post) || this.shown.has(post.id)) return "label";
-    // One they just marked leaves a line, so that a slip can be undone.
+    // Preserve the undo control after a manual mark.
     if (this.marks[post.id] && this.justMarked.has(post.id)) return "fold";
     const strong = result.verdict === "strong";
     if (this.settings.mode === "remove") return strong ? "remove" : "fold";
@@ -369,7 +359,7 @@ class Dross {
     } else this.removed.set(post.id, { post, reply, reasons: result.reasons });
   }
 
-  /** Asks about a text once. Until the answer comes, the post stays as X made it, so that it isn't marked twice. */
+  /** Keep the post unchanged until scoring completes to avoid marking it twice. */
   private ask(text: string, article: Element): Reading | "waiting" | undefined {
     // X may show the same post in a new article.
     if (this.questions.has(text)) this.questions.set(text, article);
@@ -383,14 +373,14 @@ class Dross {
   private async askAll(): Promise<void> {
     if (this.asking) return;
     this.asking = true;
-    // Lets the scan that found this post find the others, so that the nearest goes first.
+    // Defer until the scan finishes so the nearest post gets priority.
     await undefined;
     for (let text = this.nearest(); text !== undefined && !this.stopped; text = this.nearest()) {
       this.asked = text;
       let late = false;
       const patience = new Promise<null>((done) => setTimeout(() => { late = true; done(null); }, PATIENCE));
       const answer: Reading | null = await Promise.race([chrome.runtime.sendMessage({ judge: text }), patience]).catch(() => null);
-      // When the background page hangs, signals decide about the rest too, instead of each waiting its turn.
+      // Fall back to signals for the whole queue to avoid a timeout per post.
       for (const done of late ? [...this.questions.keys()] : [text]) {
         this.learned.set(done, answer ?? undefined);
         this.questions.delete(done);
@@ -401,7 +391,7 @@ class Dross {
     this.asking = false;
   }
 
-  /** The question about the post nearest to what is on the screen, and of those on it, the topmost. */
+  /** Prioritize visible posts from the top, then the nearest offscreen post. */
   private nearest(): string | undefined {
     let best: string | undefined, least = Infinity;
     for (const [text, article] of this.questions) {
@@ -421,7 +411,7 @@ class Dross {
       | (this.memory.isRepeatAuthor(post) ? CONTEXT.repeatAuthor : 0)
       | (post.replyHeavy ? CONTEXT.replyHeavy : 0);
     const moved = (learned && this.taste ? lean(this.taste, learned.vector) : 0) + leanOfAuthor(this.authors.get(post.author) ?? 0);
-    // The judge can't see copies, echoes and farmed replies, so those are decided here. A repeat author alone decides nothing.
+    // Only local signals can detect copies, echoes and reply farming. Author history alone is insufficient.
     if (learned && view.asks && post.open && !(context & ~(CONTEXT.reply | CONTEXT.repeatAuthor)) && learned.score >= UNSURE.low && learned.score <= UNSURE.high) {
       const answer = this.secondLook(article, post, view);
       if (answer !== undefined) {
@@ -473,7 +463,7 @@ class Dross {
       port.disconnect();
       if (typeof score !== "number" || this.looks.get(article) !== look) return;
       look.score = score;
-      // What someone may be reading doesn't disappear. A folded post is on the screen as its line.
+      // Never hide a visible post on a late result. A folded line counts as visible.
       const whole = article.getClientRects().length > 0;
       const { top, bottom, height } = (whole ? article : this.drawn.get(article)?.note ?? article).getBoundingClientRect();
       if (height && bottom > 0 && top < innerHeight) this.most.set(post.id, whole ? "label" : "fold");
@@ -485,7 +475,7 @@ class Dross {
 
   private draw(article: Element, key: string, fate: Fate, make?: () => Pick<Drawn, "note" | "button">): void {
     const before = this.drawn.get(article);
-    // X may move an article to another box, and then the old box must not stay hidden. It may also draw the buttons again.
+    // X can move an article or redraw its buttons. Restore the old container before hiding the new one.
     const inPlace = (!before?.note || before.note.nextSibling === article) && (!before?.button || article.contains(before.button))
       && (!before?.hidden || before.hidden.contains(article));
     if (before?.key === key && inPlace) return;
@@ -517,7 +507,7 @@ class Dross {
     this.scanSoon();
   }
 
-  /** The page changes once it is saved. A change that failed leaves everything as it was. */
+  /** Apply changes only after a successful save. */
   private save(what: Change): void {
     change(what).catch(console.error);
   }
@@ -531,7 +521,7 @@ class Dross {
   }
 }
 
-/** The id goes away when the extension is removed or updated. */
+/** The extension ID becomes unavailable on removal or update. */
 function isInstalled(): boolean {
   return chrome.runtime?.id !== undefined;
 }

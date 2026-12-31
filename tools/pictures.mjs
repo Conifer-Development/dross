@@ -78,7 +78,7 @@ async function banner(browser) {
   site.close();
 }
 
-/** The popup after a short feed. We made up its posts. */
+/** Synthetic feed for the popup screenshot. */
 async function popup(browser) {
   const x = await serve(), folder = resolve("dist/chrome");
   const context = await chromium.launchPersistentContext(await mkdtemp(join(tmpdir(), "dross-pictures-")), {

@@ -1,11 +1,11 @@
-// Receives the marks people chose to send, and deletes them when they change their mind.
+// Receive and delete opt-in marks.
 //
 //   POST   /marks  { sender, version, marks: [{ post, slop, text, reply, score }] }   `slop: null` takes a mark back
 //   DELETE /marks  { sender }                                                         deletes everything that copy sent
 //
 // `sender` is a random secret each copy of Dross makes for itself. Only its hash is stored.
 
-/** Enough for any honest copy, and it keeps one address from filling the database. */
+/** Limit writes from a single address to protect database capacity. */
 const MOST_BYTES = 300_000;
 const MOST_MARKS = 20;
 const MOST_FROM_ONE = 5000;
@@ -20,7 +20,7 @@ interface Mark {
 }
 
 const HEADERS = {
-  // Any copy of Dross may call this, and its address differs between browsers. Nothing here depends on cookies.
+  // Extension origins vary across browsers. Requests do not rely on cookies.
   "access-control-allow-origin": "*",
   "access-control-allow-methods": "POST, DELETE",
   "access-control-allow-headers": "content-type",
@@ -58,7 +58,7 @@ async function save(db: D1Database, sender: string, { version, marks }: Record<s
   if (typeof version !== "string" || !/^\d{1,4}(\.\d{1,4}){1,3}$/.test(version)) return 400;
   if (!Array.isArray(marks) || !marks.length || marks.length > MOST_MARKS || !marks.every(isMark)) return 400;
   const before = await db.prepare("SELECT count(*) AS total FROM marks WHERE sender = ?").bind(sender).first<{ total: number }>();
-  // Taking marks back always works.
+  // The sender quota must allow deletion-only batches.
   if ((before?.total ?? 0) + marks.length > MOST_FROM_ONE && marks.some(({ slop }) => slop !== null)) return 409;
   const put = db.prepare(`INSERT INTO marks (sender, post, slop, text, reply, score, version) VALUES (?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT (sender, post) DO UPDATE SET slop = excluded.slop, text = excluded.text, reply = excluded.reply,
@@ -89,7 +89,7 @@ function parse(text: string): Record<string, unknown> | undefined {
   }
 }
 
-/** `undefined` when it is too long. Stops reading there, because the length a request claims may be wrong. */
+/** Enforce the limit while streaming because Content-Length can be inaccurate. Return `undefined` on overflow. */
 async function readBody(request: Request): Promise<string | undefined> {
   const decoder = new TextDecoder();
   let text = "", size = 0;

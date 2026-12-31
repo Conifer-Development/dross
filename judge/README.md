@@ -1,11 +1,12 @@
-# The judge
+# Experimental scoring service
 
-Two large models that take a second look at posts the small model in the browser is unsure of. The extension asks this server only if
-the person turned that on and entered its address. Every request and answer is described below.
+**Disabled in standard builds since 0.8.1.** The hosted trial is inactive. Experimental builds require
+separate consent and a user-configured address to request a second review of uncertain public posts.
 
-**The weights are on Hugging Face as [charlesv11/dross](https://huggingface.co/charlesv11/dross/tree/main/large), in `large/`.** **It is switched
-off for now:** the Dross people install has no second look, and [the trial](#a-small-hosted-trial) isn't running. On posts neither had seen, a second look cut fine posts
-marked from 6.4% to 1.9% and removed 75% of the slop instead of 57%. See [the measurements](../docs/MEASUREMENTS.md).
+The two models use [weights on Hugging Face](https://huggingface.co/charlesv11/dross/tree/main/large).
+On held-out posts, server review reduced the share of fine posts marked from 6.4% to 1.9% and increased
+the share of slop removed from 57% to 75%. See [Measurements](../docs/MEASUREMENTS.md) for post lengths,
+AI reader judgments and limitations.
 
 ## The two models and their settings
 
@@ -20,7 +21,7 @@ marked from 6.4% to 1.9% and removed 75% of the slop instead of 57%. See [the me
 ```
 
 Use this as `MODELS`. The cut-offs in `extension/src/model.ts` belong to exactly these weights and settings. They are 0.34, -0.12 and
--0.36 before the sigmoid, or 0.584, 0.470 and 0.411 in the answer. By our estimate 1, 3 and 5% of good posts score above them.
+-0.36 before the sigmoid, or 0.584, 0.470 and 0.411 in the answer. An estimated 1, 3 and 5% of good posts score above them.
 New weights need new cut-offs.
 
 In full precision (BF16) the PyTorch path gave the scores used in training: on 500 posts the typical difference was 0.01, where
@@ -60,10 +61,10 @@ Scores from another model, precision or prompt need new cut-offs.
 
 ## Local operation
 
-This is an inference service, **not** an X client. It doesn't fetch, store or return posts. Run a single process per replica and keep it on a trusted network. Use a recent NVIDIA driver supporting the installed PyTorch CUDA build (tested lab runtime: Python 3.12, torch 2.16 / CUDA 13.2), Linux x86-64, a BF16-capable card with room for weights, merge and activations. For BF16 plan for 80 GB per large model, H200 for both on one GPU. For FP8 both fit one 80 GB H100; for 24 GB see the streaming option below. Each can also have its own visible CUDA index. Two indices do not automatically overlap inference.
+The inference service doesn't fetch, store or return posts. Run a single process per replica and keep it on a trusted network. Use a recent NVIDIA driver supporting the installed PyTorch CUDA build (tested runtime: Python 3.12, torch 2.16 / CUDA 13.2), Linux x86-64, a BF16-capable card with room for weights, merge and activations. For BF16 plan for 80 GB per large model, H200 for both on one GPU. For FP8 both fit one 80 GB H100; for 24 GB see the streaming option below. Each can also have its own visible CUDA index. Two indices do not automatically overlap inference.
 
 Get the trained adapters with `hf download charlesv11/dross --include "large/*" --local-dir weights`, which gives `weights/large/gemma` and `weights/large/qwen`.
-The public base alone is not a judge. Each model needs:
+Each model requires a base checkpoint and a trained adapter.
 
 * `adapter_config.json` and `adapter_model.safetensors` for the text backbone, plus `head.pt` (PyTorch state_dict of a single Linear(hidden_size, 1) with bias). Never use untrusted weights. Use matched tokenizer, base revision, head and adapter.
 * The complete local base snapshot including tokenizer. With the Hugging Face CLI, e.g. `hf download Qwen/Qwen3.8-27B --local-dir weights/qbase`. Likewise `google/gemma-4-31B` for the Gemma base control. Pin the revision you trained on. Base model cards: [Qwen](https://huggingface.co/Qwen/Qwen3.8-27B), [Gemma](https://huggingface.co/google/gemma-4-31B). Files must be readable by the service user. Don't mount your whole home, credentials or datasets.
@@ -89,7 +90,7 @@ export MODELS='[{"adapter":"weights/q","base":"weights/qbase"}]'
 python service.py
 ```
 
-Wait for warmup. Set JUDGE_URL to the private base URL on **your own host**, then from that host:
+After warmup, set `JUDGE_URL` to the local base URL and run these probes on the service host.
 
 ```sh
 curl -fsS "$JUDGE_URL/health"
@@ -107,7 +108,7 @@ curl -fsS "$JUDGE_URL/v1/score" -H 'Content-Type: application/json' --data '["My
 
 ## Faster path: vLLM as a classifier
 
-Use **one visible GPU** per service. The offline engine runs in the service, *not* on another HTTP port. It receives token IDs, not client strings. The `dross` loader streams the standard LoRA deltas into BF16 weights before packing/optional quantization, verifies every adapter layer matched, and avoids a second full checkpoint on disk. The LAST pooler must **not** normalize its output. The original FP32 linear head (including bias) scores each vector. No generation or prompt prefix caching. This path is pinned to vLLM 0.36.0 and assumes standard bias-free LoRA on the two named text backbones, ordinary safetensors base checkpoints, and one service process started via `python service.py` (registration must run in spawned workers).
+Use **one visible GPU** per service. The offline engine runs in process and receives only token IDs. The `dross` loader streams the standard LoRA deltas into BF16 weights before packing/optional quantization, verifies every adapter layer matched, and avoids a second full checkpoint on disk. The LAST pooler must **not** normalize its output. The original FP32 linear head (including bias) scores each vector. No generation or prompt prefix caching. This path is pinned to vLLM 0.36.0 and assumes standard bias-free LoRA on the two named text backbones, ordinary safetensors base checkpoints, and one service process started via `python service.py` (registration must run in spawned workers).
 
 Example on a dedicated 80 GB Hopper card with Gemma. Use the same weights layout as above, this time under `g` and `gbase`:
 
@@ -140,21 +141,21 @@ docker run --rm --gpus device=0 -p 127.0.0.1:8080:8080 \
   -e HF_HUB_OFFLINE=0 -e TOKENS=3072 -e MODELS='[{"adapter":"/weights/q","base":"/weights/qbase","precision":"stream_nf4"}]' dross-small
 ```
 
-## A small hosted trial
+## Hosted trial results
 
-[trial.py](trial.py) puts the judge on [Modal](https://modal.com) for a few invited people. It runs the PyTorch path in full precision on one H200.
+The [Modal trial](trial.py) ran PyTorch in full precision on one H200. The [gateway](gate.py) stored
+only SHA-256 hashes of access keys and enforced per-user limits. Unknown keys returned 404 without
+starting the GPU. Modal forwarded requests directly. Neither component logged posts.
 
-- **Each person has an address of their own**, `https://HOST/KEY`, to paste in the popup. [gate.py](gate.py) knows only the keys' SHA-256 and gives
-  each person the limits above. Anyone else gets a 404 and never starts the graphics card.
-- **The card is off until someone asks** and goes off again after five quiet minutes. Starting takes about four minutes. Until then the gate answers 503 and
-  Dross keeps its own verdict. Once on, 1 to 16 posts take 0.8 to 2 seconds, 3.4 at worst in 36 tries. Dross waits 4.
-- **It gives the measured scores.** On 300 validation posts sent through the public address, the typical difference from the lab was 0.003, and
-  one post changed sides at one of the three cut-offs.
-- **It can't run up a bill.** The gate stops asking after 4 hours a day or 20 hours in all, about $110. `python trial.py spent` shows the hours.
-- **Nothing is saved.** Requests to Modal's servers pass straight through, and neither program logs a post.
-
-`python trial.py` lists the commands.
+- The GPU started on demand and shut down after five idle minutes. Startup took about four minutes.
+  During startup, the gateway returned 503 and the client kept its local verdict.
+- Once warm, batches of 1 to 16 posts took 0.8 to 2 seconds, with a maximum of 3.4 seconds in 36 trials.
+  The client timeout was 4 seconds.
+- Across 300 validation posts, the typical difference from reference scores was 0.003.
+  One post crossed one of the three cut-offs.
+- The gateway stopped accepting work after 4 hours per day or 20 hours overall (about $110).
+  `python trial.py spent` reports runtime. `python trial.py` lists the available commands.
 
 ## Optional standardized blend
 
-The HTTP scores use raw logits by default, as benchmarked. To match another **validated** blend, each model spec can also set numeric `center` and positive `scale` (defaults 0 and 1). The averaged inputs then become `(logit-center)/scale`. If your decision threshold on the resulting mean is `t`, compare the response score to `1/(1+exp(-t))`, **not** to `t`. Re-estimate these settings when changing checkpoints.
+The HTTP scores use raw logits by default, as benchmarked. To match another **validated** blend, each model spec can also set numeric `center` and positive `scale` (defaults 0 and 1). The averaged inputs then become `(logit-center)/scale`. If your decision threshold on the resulting mean is `t`, compare the response score to `1/(1+exp(-t))`. Re-estimate these settings when changing checkpoints.

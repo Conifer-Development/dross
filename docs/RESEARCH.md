@@ -4,13 +4,12 @@ Checked on 26 December 2026.
 
 ## Summary
 
-1. There are plenty of slop filters for X. I found none that is open source, scores the writing on your device, and
-   publishes how often it hides good posts.
-2. Nobody can reliably tell whether a single post was written by AI. Posts are too short. Dross should judge whether a
-   post reads like slop or behaves like spam, and combine several signals.
+1. None of the X filters reviewed combined open source code, on-device text scoring and published false positive rates.
+2. Individual posts are too short for reliable authorship detection. Dross combines signals to assess whether
+   a post reads like slop or behaves like spam.
 3. Blood works for the scoring engine: it ran in real Chromium and Firefox extensions. Rattle can't run in a browser.
 4. X already scores posts for slop and can drop flagged accounts from recommendations. In the code it published, the score
-   skips replies and isn't used in ranking, so a filter on your side still has work to do.
+   skips replies and is absent from ranking.
 5. Hiding posts on the page carries much less risk under X's terms than blocking accounts or calling X's endpoints.
 
 ## What exists
@@ -28,20 +27,20 @@ Checked on 26 December 2026.
 PureFeed and No Clankers also exist, but their sites couldn't be read. Chrome user counts for the two biggest
 tools weren't checked.
 
-What to take from them:
+### Design implications
 
 - **Collapse, label or remove.** Slop Blocker offers all three and starts with labels only.
-- **Control Panel for Twitter proves the reach is possible.** One codebase covers Chrome, Firefox, Firefox for Android
-  and Safari on Mac and iPhone. It is also the best guide to X's page structure. X changes its page often: the project
-  shipped three releases in December.
-- **Shared account lists need moderation.** A group can flag someone they dislike. Leave them out of the first version.
+- **Browser coverage.** Control Panel for Twitter supports Chrome, Firefox, Firefox for Android and Safari on Mac
+  and iPhone from one codebase. Its page selectors illustrate the maintenance cost of X's markup changes.
+  The project shipped three releases in December.
+- **Moderation.** Shared account lists are vulnerable to coordinated false reports.
 
 ## What X's own algorithm does
 
 From [xai-org/x-algorithm](https://github.com/xai-org/x-algorithm) at commit 303c941 (24 December 2026). The spam, slop,
 label, visibility and ranking code was read. Model training and serving, clustering and rule-engine plumbing were only
 searched for keywords. X's older repository was not read. X left out the prompts and replaced real thresholds with
-placeholders, so this shows the design, not the live settings.
+placeholders, so the live settings remain unknown.
 
 - **X gives posts a `slop_score`.** The annotator that produces it skips replies (`grox/flows/upa/task_filter.py`).
 - **Slop can earn a label.** `llm_slop_user` marks an account for 7 days and `llm_slop_post` marks a post for 30
@@ -51,15 +50,14 @@ placeholders, so this shows the design, not the live settings.
 - **Ranking doesn't use slop.** No slop or spam input was found in the ranking of ordinary posts. It adds up predicted
   actions, and rewards replies (weight 5), quotes (7) and shares by copied link (20) far more than likes (0.7). That is
   what engagement bait asks for.
-- **Your own signals weigh a lot.** "Not interested" (-62) and mute (-59) each outweigh many likes. Dross never presses
-  them for you, but they are worth using by hand.
+- **Explicit feedback.** "Not interested" (-62) and mute (-59) each outweigh many likes. Dross never takes either action.
 
 What Dross took from it: ignore a single match when looking for coordinated spam, do nothing when data is missing, and
 ask for a minimum of evidence. Copied replies are where X's published code does least, so Dross covers them.
 
 ## Slop identifiers
 
-| Source | What it offers | Can we use it? |
+| Source | Coverage | Reuse terms |
 |---|---|---|
 | [FeedHive AI Slop Detector](https://github.com/FeedHive/ai-slop-detector) | 120 patterns as JSON, 15 of them for social posts (hook formulas, "Read that again", hashtag walls) | Yes, MIT. Best starting point |
 | [Slop Sans](https://github.com/context-dot-dev/slopsans) | Font that underlines clichés: 165 of 215 test phrases found in full, 2 of 217 clean sentences flagged | Ask first. The repo has no overall license |
@@ -71,7 +69,7 @@ on EcoGPT's DualDet v3. By its own tests that model catches 91.3% of AI text wit
 which most posts don't have, and an outside test by Sulat found that politely asking a chatbot to write differently gets
 most text past it. Dross uses none of its code or lists.
 
-FeedHive makes the right point: one pattern is normal in human writing, and several together read as slop.
+FeedHive notes that one pattern is normal in human writing, and several together read as slop.
 
 ## What detection can do
 
@@ -85,7 +83,7 @@ text caught when 5% of human text is wrongly flagged:
 | 100 tokens | 29.3% |
 | 200 tokens | 59.1% |
 
-A 280-character post is roughly 60 tokens (my estimate). The tests used Wikipedia, news and reviews, not X posts, and
+A 280-character post is roughly 60 tokens (estimate). The tests used Wikipedia, news and reviews, not X posts, and
 didn't include trained classifiers. The authors recommend that no decision about a person rest on a short-text detector.
 
 **People disagree about slop.** In [Measuring AI "Slop" in Text](https://arxiv.org/abs/2509.19163), three trained
@@ -107,13 +105,13 @@ From [X's terms](https://x.com/en/tos), read on 26 December 2026:
 From the [developer guidelines](https://docs.x.com/developer-guidelines): "Non-API automation (scraping, browser
 automation) results in permanent suspension."
 
-I found no rule about extensions that only change how a loaded page looks. My reading is that hiding posts locally is
-low risk, and that automatic blocking or calling X's endpoints is high risk. This is not legal advice. X's help page on
-automation refused to load, so it is unread.
+The reviewed material contained no specific rule about extensions that change the display of loaded pages.
+This review assessed local filtering as low risk and automated blocking or calls to X's endpoints as high risk.
+This is not legal advice. X's automation help page was unavailable and remains unreviewed.
 
 ## What people complain about, December 2026
 
-X's pages refused my tools, so I read posts only as search snippets, and picked complaints rather than counting them.
+Direct access to X pages failed. The examples below come from search snippets and cannot establish prevalence.
 
 | Complaint | Source | What Dross looks for |
 |---|---|---|
@@ -135,7 +133,7 @@ one signal, and a second is needed before anything is removed. Heated arguments 
 
 X's published code has labels for posts that push replies, shares and clicks
 (`home-mixer/scorers/vm_ranker_engagement_labels.rs`). Third parties say X switched them on
-[around 4 December](https://x.com/ThePeterMick/status/2131669636710101450). I couldn't confirm that.
+[around 4 December](https://x.com/ThePeterMick/status/2131669636710101450). The date remains unconfirmed.
 
 ## A learned model
 
@@ -153,19 +151,17 @@ on 26 December 2026, scored by how often a slop post ranks above another one (50
 | The same, with 1,440 more judged posts. Shipped in 0.3.0 | 91% | 86% |
 | The teacher itself, too big to run on every post | 92% | |
 
-The feed column rests on 13 slop posts, so differences of several points there mean nothing. The
-middle column uses the same 900 posts from "judged posts and invented pairs" down.
-
-What came out of it:
+The feed contained only 13 slop posts, too few to interpret differences of several points reliably.
+From "judged posts and invented pairs" onward, the middle column uses the same 900 posts.
 
 - **Neither real posts nor invented pairs were enough alone.** Pairs teach how farming is built, and real posts teach what an
   ordinary feed looks like.
-- **A big model can teach a tiny one.** [e5-small](https://huggingface.co/intfloat/e5-small-v2) scored 40,000 posts, and a
+- **Distillation.** [e5-small](https://huggingface.co/intfloat/e5-small-v2) scored 40,000 posts, and a
   table of 65,536 small numbers learned to give nearly the same answers. That table is 64 KB.
 
 The unjudged posts come from Exorde's public collection of December 2024, on Hugging Face under the MIT license.
 
-## A bigger model
+## Model comparison on 2026 posts
 
 Version 0.3.0 did much worse on posts from 2026 than on those from 2024, so the training started over with newer posts. The
 question was which model is best, and whether a large language model should do the judging. This is the share of slop caught
@@ -186,9 +182,8 @@ when 5% of the fine posts are marked, on two sets of 1,200 posts from 2026 that 
 These are the models alone, with the cut-off set on each test itself so they can be compared. The
 [measurements](MEASUREMENTS.md) use fixed cut-offs and the whole extension, so they come out a little lower.
 
-- **A language model is the best judge, but too big to ship.** The 8B model needs several gigabytes. A model 300 times
-  smaller learned most of what it knows.
-- **Training beats asking.** The untrained 35B model did worse than an 8B model trained on judged posts.
+- The best-performing 8B model requires several gigabytes. A model 300 times smaller retained most of its accuracy.
+- The trained 8B model outperformed the untrained 35B model.
 - **Starting from a pretrained model matters most at the small end.** Small models trained from nothing caught 51 to 65%.
 - **The browser size levels off near 80%.** Starting from BGE-small, from e5-small or from a model that had first read
   millions of X posts gave the same result within the noise. Averaging two of them gained 2 points on the tuning set and
@@ -201,11 +196,11 @@ them is in this repo, only the trained numbers.
 
 ## Blood, Rattle and Boat
 
-**Blood: yes, for the scoring engine.** It compiles to WebAssembly. It can't replace all the JavaScript, because browsers
+**Blood** compiles to WebAssembly. It can't replace all the JavaScript, because browsers
 only give extensions JavaScript access to the page, so a thin layer stays in TypeScript. Blood is pre-alpha and
 breaks compatibility between versions, so the version stays pinned.
 
-I first tested this in a Boat sandbox with a six-phrase scorer:
+The initial Boat sandbox test used a six-phrase scorer.
 
 | Browser | Page policy | Scoring in the page script | Scoring in the background script |
 |---|---|---|---|
@@ -217,9 +212,9 @@ I first tested this in a Boat sandbox with a six-phrase scorer:
 The test page copied X's security policy. It wasn't X itself. The full engine is 64 KB and runs in the page script. Its
 results are in [the measurements](MEASUREMENTS.md).
 
-**Rattle: not in the product.** [Rattle](https://github.com/anthropics/rattle) only builds x86-64 Linux programs, so it
+[Rattle](https://github.com/anthropics/rattle) only builds x86-64 Linux programs, so it
 can't produce anything a browser runs. Its authors call it an unmaintained research preview that shouldn't be
 deployed. It could later prove a small reference version of the scoring arithmetic, to test the Blood engine against.
 That proof wouldn't cover the WebAssembly people run, so Dross couldn't be called "formally verified".
 
-**Boat: yes.** It runs builds and browser tests. It has no Safari, which needs a Mac.
+**Boat** runs builds and browser tests. Safari testing requires a Mac.

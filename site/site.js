@@ -1,7 +1,7 @@
 import { FEED, SETTLED, Scene, paint } from "./blocks.js";
 
 const $ = (id) => document.getElementById(id);
-// The picture. The cards appear once. Then one keeps crumbling and the stream moves. People who don't want motion get a still.
+// Use a still frame for reduced motion.
 const still = matchMedia("(prefers-reduced-motion: reduce)"), canvas = $("scene"), pause = $("pause");
 let scene, cell, clock = 0, last, frame, paused = false, seen = true;
 function layOut() {
@@ -20,7 +20,7 @@ const draw = () => paint(canvas.getContext("2d"), scene.draw(still.matches ? SET
 function tick(now) {
   frame = undefined;
   if (still.matches || paused || !seen || document.hidden) { last = undefined; return; }
-  // About 30 pictures a second are enough for blocks.
+  // Cap drawing at about 30 frames per second.
   if (last === undefined || now - last > 30) { clock += Math.min(0.1, (now - (last ?? now)) / 1000); last = now; draw(); }
   frame = requestAnimationFrame(tick);
 }
@@ -36,7 +36,7 @@ new IntersectionObserver(([entry]) => { seen = entry.isIntersecting; play(); }).
 pause.hidden = still.matches;
 pause.addEventListener("click", () => {
   paused = !paused;
-  // Pausing while the cards appear would leave a mess on screen.
+  // Pause only after the initial layout is visible.
   if (paused && clock < SETTLED) { clock = SETTLED; draw(); }
   pause.textContent = paused ? "Play the picture" : "Pause the picture";
   play();
@@ -46,7 +46,7 @@ const agent = navigator.userAgent, phone = /Android|iPhone|iPad|Mobile/.test(age
 const copy = (text) => navigator.clipboard?.writeText(text).then(() => true, () => false) ?? false;
 const [chrome, firefox] = document.querySelectorAll("[data-get]");
 if (phone) {
-  // Phones can't run the extension, so the useful thing is the link.
+  // Mobile browsers need a shareable link because they cannot install the extension.
   firefox.hidden = true;
   chrome.textContent = "Copy the link for your computer";
   chrome.removeAttribute("download");
@@ -59,7 +59,6 @@ if (phone) {
   if (/Firefox/.test(agent)) { firefox.classList.remove("plain"); chrome.classList.add("plain"); $("get").prepend(firefox); }
   if (/Edg\//.test(agent)) { chrome.textContent = "Download for Edge"; $("address").textContent = "edge://extensions"; }
   for (const link of [chrome, firefox]) {
-    // The download starts first.
     link.addEventListener("click", () => setTimeout(() => {
       const next = document.querySelector(`[data-next="${link.dataset.get}"]`);
       $("get").hidden = true;

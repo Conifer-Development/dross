@@ -3,7 +3,7 @@ import wasm from "../../build/dross.wasm";
 import { BALANCED, combine, type Verdict } from "./model";
 import type { NetworkExports } from "./network.ts";
 
-/** What people see for each signal, in bit order. */
+/** Signal labels in the bit order defined by score.blood. */
 export const SIGNALS = [
   "Stock phrases",
   "Hook opener",
@@ -37,14 +37,13 @@ const SPAM = new Set<string>([
 
 export const CONTEXT = { reply: 1, copied: 2, repeatAuthor: 4, echo: 8, replyHeavy: 16 } as const;
 
-/** What people see when the learned model marks a post that the signals alone would not. */
+/** Fallback reason when only the model flagged the post. */
 export const LEARNED = "Overall pattern";
-/** What people see when it was their own marks that made the difference. */
+/** Reason shown when personal marks changed the verdict. */
 export const TAUGHT = "Like posts you marked";
 
 export interface Result {
   verdict: Verdict;
-  /** "slop" or "spam". */
   kind: string;
   reasons: string[];
 }
@@ -62,7 +61,6 @@ const COPY_DISTANCE = 8;
 const VERDICTS: Verdict[] = ["fine", "borderline", "strong"];
 const rank = (verdict: Verdict) => VERDICTS.indexOf(verdict);
 
-/** Starts the engine. */
 export async function start(): Promise<Exports> {
   const { instance } = await WebAssembly.instantiate(wasm, {});
   const exports = instance.exports as unknown as Exports;
@@ -77,7 +75,7 @@ export class Engine {
     return new Engine(await start());
   }
 
-  /** `learned` is what the model makes of the post, or missing when it couldn't run. `lean` is what the person's marks add. */
+  /** `learned` is absent if inference failed. `lean` is the adjustment from personal marks. */
   score(text: string, context: number, learned: number | undefined, lean: number): Result {
     const r = this.withText(text, (at, size) => this.wasm.dross_score(at, size, context, 0, BALANCED)) >>> 0;
     const rules = VERDICTS[(r >>> 8) & 3] ?? "fine";
@@ -91,7 +89,6 @@ export class Engine {
     return { verdict, kind: reasons.every((reason) => SPAM.has(reason)) ? "spam" : "slop", reasons };
   }
 
-  /** Whether a reply mostly says the post again. */
   echoes(reply: string, post: string): boolean {
     return this.withText(reply, (a, n) => this.withText(post, (b, m) => this.wasm.dross_echoes(a, n, b, m))) === 1;
   }
