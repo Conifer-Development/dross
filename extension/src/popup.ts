@@ -1,4 +1,3 @@
-// The settings window.
 import type { Report } from "./content";
 import { maySend, POST_DATA, readUnsent } from "./marks";
 import { change, judgeAddress, judgePermission, onStorageChange, readMarks, readSettings, readTaste, type Change, type Mode, type Surface } from "./settings";
@@ -18,7 +17,7 @@ const places = inputs(".places input");
 const [on, sharing] = [byId<HTMLInputElement>("on"), byId<HTMLInputElement>("sharing")];
 const judge = byId<HTMLInputElement>("judge"), secondLook = byId<HTMLInputElement>("secondLook");
 const some = (total: number, one: string, more = `${one}s`) => `${total.toLocaleString("en")} ${total === 1 ? one : more}`;
-/** Whether the browser itself has to ask before anything is sent. Known before the click, because it only asks right after one. */
+/** Check permission requirements before the click because the browser requires a user gesture. */
 let mustAsk = false;
 
 async function draw(): Promise<void> {
@@ -61,7 +60,6 @@ async function draw(): Promise<void> {
     : `${some(open - unsent, "mark")} sent${unsent ? `, ${unsent} waiting` : ""}. Turning this off deletes them from our server.`;
 }
 
-/** One entry of a list. `strong` stands out in the line below the text. */
 function createItem(text: string, strong: string, more: string, actions: [name: string, label: string, run: () => void][]): HTMLLIElement {
   const item = document.createElement("li"), box = document.createElement("div"), line = document.createElement("p");
   line.textContent = text;
@@ -83,13 +81,13 @@ function createItem(text: string, strong: string, more: string, actions: [name: 
   return item;
 }
 
-/** Draws what was really saved, so a change that failed jumps back. */
+/** Render persisted settings to roll back failed changes. */
 async function save(what: Change): Promise<void> {
   await change(what).catch(console.error);
   await draw();
 }
 
-/** Asks every tab, because X may be in another window. Only tabs with X open answer. */
+/** Query all tabs because X may be open in another window. */
 async function drawReport(): Promise<void> {
   const tabs = await chrome.tabs.query({});
   const answers = await Promise.all(tabs.map(async ({ id }) => {

@@ -207,7 +207,7 @@ class Judge:
             try:
                 await self.start()
             except Exception:
-                # Nobody has sent a post yet, so this can be logged in full.
+                # Startup failures precede any post data and are safe to log.
                 traceback.print_exc()
                 await send({"type": "lifespan.startup.failed", "message": "model load failed"})
                 return

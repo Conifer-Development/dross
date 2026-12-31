@@ -1,4 +1,4 @@
-// Checks the website the way a newcomer uses it: press Download, add the file, open X. Dross must work with no setup.
+// Verify that the website download works on X without configuration.
 // Run `npm run build` and `npm run site` first.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";

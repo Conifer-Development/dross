@@ -1,7 +1,4 @@
-// Everything Dross knows about X's page. When X changes its markup, fix it here.
-//
-// X has two sites. The older one names its parts with `data-testid`. The one that replaced it for signed-out visitors in 2026,
-// and is reaching everyone else country by country, has other names. Both are read here.
+// Keep both generations of X markup here. The older site uses data-testid and the newer site uses different selectors.
 import type { Surface } from "./settings";
 
 /** On the newer site a quoted post has the same mark, inside the post that quotes it. */
@@ -14,9 +11,8 @@ const LIKES = '[data-testid="like"], [data-testid="unlike"], [data-engagement-ac
 const LOCK = '[data-testid="icon-lock"]';
 const REPOST = '[data-testid="retweet"], [data-testid="unretweet"], [data-engagement-action="retweet"], [data-engagement-action="unretweet"]';
 const SHOW_MORE = '[data-testid="tweet-text-show-more-link"]';
-/** How page.ts asks whole.ts for a text, and hears back. Events reach the other script at once. */
+/** Synchronous DOM events bridge the content script and whole.ts in X's page context. */
 export const ASK = "dross-whole", ANSWER = "dross-whole-text";
-/** Everything in a post whose words or numbers Dross uses. */
 const READ = `${TEXT}, ${REPLIES}, ${LIKES}`;
 
 export interface Post {
@@ -26,11 +22,11 @@ export interface Post {
   text: string;
   /** Whether it has nearly as many replies as likes, or more. */
   replyHeavy: boolean;
-  /** Whether anyone can read it. When Dross can't tell, no. */
+  /** Treat unknown visibility as private. */
   open: boolean;
 }
 
-/** `undefined` when any part is missing. A post Dross can't read is a post it leaves alone. */
+/** Leave incomplete posts unchanged. */
 export function readPost(article: Element): Post | undefined {
   if (inMessages(article)) return undefined;
   const match = addressOf(article)?.match(/^\/([A-Za-z0-9_]+)\/status\/(\d+)/);
@@ -38,14 +34,14 @@ export function readPost(article: Element): Post | undefined {
   if (!match || !body || isQuoted(body, article)) return undefined;
   const shown = readText(body).trim();
   const whole = readWhole(article, body, match[2]!);
-  // X shows some posts translated and keeps the original. Then the part on the page is the one people read.
+  // Use the visible translation when X also retains the original text.
   const text = whole && letters(whole).startsWith(letters(shown).slice(0, 20)) ? whole : shown;
   return text ? { id: match[2]!, author: match[1]!.toLowerCase(), text, replyHeavy: isReplyHeavy(article), open: isOpen(article) } : undefined;
 }
 
 const letters = (text: string) => text.replace(/[^\p{L}\p{N}]/gu, "");
 
-/** Whole texts by post. Kept, so that a post reads the same after someone presses "Show more". */
+/** Cache full text so expanding "Show more" cannot change the verdict. */
 const wholes = new Map<string, string>();
 const WHOLES = 1000;
 
@@ -92,7 +88,6 @@ export function surroundings(article: Element): { quote?: Post; pictures?: numbe
   return { quote: quote?.open ? quote : undefined, pictures: count ? Math.min(4, count) : undefined };
 }
 
-/** Puts Dross's button at the end of the post's own row: reply, repost, like. */
 export function placeButton(article: Element, button: HTMLElement): void {
   const replies = [...article.querySelectorAll(REPLIES)].find((part) => !isQuoted(part, article));
   // The newer site's row already reaches past the text, so its last icon lines up. On the older site the button has to.
@@ -133,7 +128,6 @@ function readText(node: Node): string {
   if (node.nodeType === Node.TEXT_NODE) return node.nodeValue ?? "";
   if (node instanceof HTMLImageElement) return node.alt;
   if (node instanceof HTMLBRElement) return "\n";
-  // "Show more"
   if (node instanceof HTMLButtonElement || (node instanceof Element && node.matches(QUOTE))) return "";
   let out = "";
   for (const child of node.childNodes) out += readText(child);
@@ -160,7 +154,7 @@ export function contentOf(article: Element): Element {
 /** The attributes that can change which post an article shows, whether it is one, what it says, or which tab is open. */
 export const ATTRIBUTES = ["aria-selected", "data-testid", "data-navigation-stop", "data-href", "href", "alt", "disabled", "aria-disabled", "data-engagement-action"];
 
-/** Whether a change to the page can matter. Players and timers change all the time, and so do our notes. */
+/** Ignore frequent mutations from players, timers and Dross notes. */
 export function matters(change: MutationRecord): boolean {
   if (change.type === "attributes") {
     return !["href", "alt"].includes(change.attributeName!) || (change.target as Element).closest(POST) !== null;
@@ -183,7 +177,7 @@ export function surface(): Surface {
   return path === "/search" ? "search" : "elsewhere";
 }
 
-/** Whether X says which tab of the home page is open. `surface` takes For You when it can't tell, which is fine for reading. */
+/** Reading can default to For You when X omits the active tab. */
 export function knowsTab(): boolean {
   return location.pathname !== "/home" || document.querySelector('main [role="tablist"] [role="tab"][aria-selected="true"]') !== null;
 }

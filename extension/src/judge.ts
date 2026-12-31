@@ -29,7 +29,7 @@ let busy: AbortController | undefined;
 let retry = 0, delay = 1000;
 let generation = 0;
 
-/** A switch or permission can change while a group is filling, or while the server is reading it. */
+/** Recheck eligibility if permissions or settings change during batching or inference. */
 export function stopJudge(): void {
   generation++;
   clearTimeout(timer);
@@ -47,7 +47,7 @@ function finish(entry: Entry, score?: number): void {
   }
 }
 
-/** A port belongs to one article. Closing it takes that question out of the queue. */
+/** Closing an article's port cancels its queued request. */
 export function listen(port: chrome.runtime.Port): void {
   if (port.name !== "secondLook") return;
   let closed = false;
@@ -87,7 +87,7 @@ function schedule(): void {
   timer = setTimeout(dispatch, pending.size >= BATCH ? 0 : Math.max(0, first.ready - Date.now()));
 }
 
-/** Stops reading an answer that is far too long, instead of letting it fill the memory all tabs share. */
+/** Limit response size to protect memory shared by all tabs. */
 async function readAnswer(response: Response): Promise<string> {
   const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader();
   let text = "";

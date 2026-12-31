@@ -1,20 +1,19 @@
-# The server
+# Marks service
 
-Receives the marks people chose to send, and deletes them when they change their mind. It is a
-[Cloudflare Worker](https://developers.cloudflare.com/workers/) with a D1 database. [PRIVACY.md](../PRIVACY.md) is what people are
-promised: a change here must keep it true.
+This [Cloudflare Worker](https://developers.cloudflare.com/workers/) stores opt-in marks in D1 and
+handles deletion requests. Changes must preserve the guarantees in [PRIVACY.md](../PRIVACY.md).
 
-**It isn't running yet.** Until it is, marks wait on people's devices.
+**Deployment pending.** Marks remain queued on the device until the service is available.
 
-## Test it
+## Local tests
 
 ```sh
 npm ci
 npm run types
-npm test      # against a real database on your computer
+npm test      # uses a local D1 database
 ```
 
-## Start it
+## Deployment
 
 ```sh
 npx wrangler login
@@ -25,21 +24,22 @@ npx wrangler deploy
 
 The address, `api-dross.conifer.build`, is in `wrangler.jsonc` and in `extension/src/marks.ts`.
 
-## Read the marks
+## Export for training
 
 ```sh
 npx wrangler d1 execute dross-marks --remote --json --command "SELECT * FROM marks" > marks.json
 ```
 
-Anyone can send marks, so treat them as opinions:
+Anyone can submit marks. Review each batch before training.
 
-- **Count people, not marks.** Take at most a few hundred from one sender, and trust a post more when several senders agree.
-- **Look at a sample by hand** before training on a new batch.
-- **Leave out posts that are gone from X.** Their authors took them back.
-- **Keep some senders out of training,** and measure on those.
-- **Never put this file in the repo.**
+- Limit each sender to a few hundred marks. Give more weight to agreement across senders.
+- Inspect a sample manually.
+- Exclude posts removed from X.
+- Reserve some senders for evaluation only.
+- Never commit the export.
 
 ## Limits
 
-One request holds 20 marks of up to 4,000 characters each. One sender can keep 5,000 marks, and one address can make about 30 requests a
-minute. The table holds a hash of the sender's code, so a copy of it can't be used to delete or change marks.
+Each request accepts up to 20 marks of up to 4,000 characters each. Storage is limited to 5,000 marks per
+sender and requests to about 30 per minute per address. D1 stores only a hash of the sender code, so an
+export cannot authorize changes or deletions.

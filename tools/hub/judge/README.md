@@ -4,8 +4,7 @@ Two large models that together say how much a post on X **reads like slop**: eng
 copy-paste advice. You run them on your own server. The [Dross extension](https://dross.conifer.build) doesn't use them: it runs the
 small model on [the main page](https://huggingface.co/REPO).
 
-**This is not an AI detector.** It judges how a post reads, not who or what wrote it. People write slop, and AI can write good
-posts.
+Scores describe how a post reads. They cannot establish authorship.
 
 | Folder | What it is |
 | --- | --- |
@@ -60,7 +59,7 @@ The results are weighted to an ordinary mix with 4.3% slop. Removing starts at 0
 | | Slop marked | Slop removed | Fine posts marked | Fine posts removed |
 | --- | --- | --- | --- | --- |
 | Dross on the device | 83% | 57% | 6.4% | 2.1% |
-| These two on the 1 post in 5 it is unsure of | 85% | 75% | 1.9% | 0.8% |
+| Server review of the 1 post in 5 with an uncertain score | 85% | 75% | 1.9% | 0.8% |
 | These two models on every post | 89% (85-92) | 79% (73-84) | 2.1% | 0.8% |
 
 AI readers (Opus, Neon and, for three of the four sets, Astra) judged the posts by one written guide.
@@ -71,12 +70,12 @@ models the whole text: how they do on the visible part alone isn't measured, and
 
 ## Where it fails
 
-- **Whose judgment it is.** Opus and Neon taught it and were among those who tested it, so it shares their taste. No human has checked the
+- **Reader bias.** Opus and Neon supplied both training and evaluation labels. No human has checked the
   verdicts.
 - **New trends.** Its newest posts are from July 2026. It gets worse on newer posts unless it learns from some.
 - **Other languages and other sites.** It only learned from English posts on X.
-- **Who gets marked.** Nobody has measured whether it treats dialects or second-language English unfairly.
-- **Earlier posts sway it.** With them it partly judges the account and not just the post.
+- **Language bias.** Error rates across dialects and second-language English remain unmeasured.
+- **Author history.** Including earlier posts makes the score partly dependent on the account.
 
 Use it to fold, sort or label posts for someone who can see the reason and undo it. Don't use it to punish accounts, to decide
 what others may read, or as evidence about a person.

@@ -1,5 +1,3 @@
-// Runs the learned model for every tab, passes changes on to marks.ts, opens the settings for windows without a toolbar, and
-// starts Dross in X tabs that were open before it was installed.
 import { start } from "./engine";
 import { Network } from "./network.ts";
 import { listen, stopJudge } from "./judge";
@@ -8,7 +6,7 @@ import { applyChange, maySend, POST_DATA, send, start as startMarks } from "./ma
 
 const PAGES = ["https://x.com/*", "https://twitter.com/*"];
 
-/** Loaded when the first post asks for it. The browser may stop this page when nothing does. */
+/** Load the shared model on demand because the browser can suspend the background page. */
 let network: Promise<Network> | undefined;
 
 async function loadNetwork(): Promise<Network> {
@@ -17,7 +15,7 @@ async function loadNetwork(): Promise<Network> {
 }
 
 function wake(): Promise<Network> {
-  // After a failure, the next post starts a fresh one.
+  // Clear the failed load so the next post can retry.
   return network ??= loadNetwork().catch((error) => { network = undefined; throw error; });
 }
 
@@ -28,13 +26,13 @@ function openSettings(at = ""): void {
 startMarks(wake).catch(console.error);
 
 if (SECOND_LOOK) chrome.runtime.onConnect.addListener(listen);
-// A queued question may contain a post that just became ineligible, even in a tab whose page is asleep.
+// A queued post may lose eligibility while its tab is suspended.
 chrome.storage.onChanged.addListener(({ preferences, marks }, area) => {
   if (area !== "local") return;
   if (marks) return stopJudge();
   if (!preferences) return;
   const { oldValue, newValue } = preferences as { oldValue?: Settings; newValue?: Settings };
-  // The browser forgets the server too, so nothing can go there until someone says yes again.
+  // Clearing the server address prevents further requests until the user opts in again.
   const host = (settings?: Settings) => settings?.secondLook ? judgePermission(settings.judge).origins![0] : undefined;
   const before = host(oldValue);
   if (before && before !== host(newValue)) chrome.permissions.remove({ origins: [before] }).catch(() => undefined);
@@ -43,7 +41,7 @@ chrome.storage.onChanged.addListener(({ preferences, marks }, area) => {
     || JSON.stringify(oldValue.surfaces) !== JSON.stringify(newValue.surfaces)) stopJudge();
 });
 
-/** The script on X may only pass on what its own buttons do. Everything else is changed in the popup. */
+/** Restrict content scripts to actions available on the post. Other changes require the popup. */
 function mayChange(what: Change, sender: chrome.runtime.MessageSender): boolean {
   if (sender.url?.startsWith(chrome.runtime.getURL(""))) return true;
   if ("set" in what) return Object.keys(what.set).every((name) => name === "asked");
@@ -54,7 +52,7 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
   if (message === "settings") openSettings();
   if (message?.change && mayChange(message.change, sender)) {
     const done = async () => {
-      // Firefox only takes a yes from one of our own pages.
+      // Firefox requires an extension page to request consent.
       if (message.change.share && !(await maySend())) {
         await applyChange({ set: { asked: true } }, wake);
         openSettings("#share");
@@ -73,11 +71,11 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
     network = undefined;
     reply(null);
   });
-  // Keeps the channel open for the answer.
+  // Keep the message channel open for the asynchronous response.
   return true;
 });
 
-// Someone took back their yes in Firefox's settings.
+// Firefox users can revoke consent in browser settings.
 chrome.permissions.onRemoved.addListener(async ({ data_collection, origins }: chrome.permissions.Permissions & { data_collection?: string[] }) => {
   const revoked = data_collection?.some((key) => POST_DATA.includes(key));
   if (!revoked && !origins?.length) return;

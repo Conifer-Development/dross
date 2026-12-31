@@ -99,7 +99,7 @@ def first(folder: Path) -> None:
 
 
 def second(folder: Path) -> None:
-    """Spend most of the second round near the 4B model's boundary."""
+    """Concentrate the second sample near the 4B decision boundary."""
     rng = random.Random(4)
     lab = {x["id"]: x for x in get.remote("lab.parquet", ["id", "text", "a"])}
     scores = [row for i in range(2) for row in get.remote(f"z/q4_lab_{i}.parquet")]
@@ -233,7 +233,7 @@ def seal(authors: list[str], texts: list[str]) -> int:
 
 @app.function(image=worker(tables), volumes=mounts, memory=24576)
 def choose() -> int:
-    """Ask the expensive teacher about likely positives and a sample of everything else."""
+    """Limit teacher inference to likely positives and a sample of the remaining posts."""
     import pandas as pd
 
     volume.reload()

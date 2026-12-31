@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process";
 import { createHash, createPrivateKey, createPublicKey } from "node:crypto";
 import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 
-/** The id every installed copy has. Another key would make another extension, and no copy would update. */
+/** Updates require the same extension ID and signing key as the installed copy. */
 const ID = "jhikadccckflodjnihjpbldmninehcdl";
 const out = "dist/release";
 

@@ -1,6 +1,5 @@
 // Builds dist/chrome and dist/firefox from build/dross.wasm and the extension's source.
-// With --second-look it builds dist/second-look instead: the same extension, plus a second look by a server of your own. That part is
-// switched off in the Dross people install. Its tests run on this copy.
+// --second-look isolates the optional server integration in dist/second-look for testing.
 import { build } from "esbuild";
 import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 
@@ -17,13 +16,13 @@ const manifest = {
   description: "Takes slop, spam and engagement farming out of your X feed. Runs on your device.",
   icons,
   permissions: ["storage"],
-  // Only requested for the host someone chooses for a second look.
+  // Request access only for the configured judge host.
   ...(secondLook && { optional_host_permissions: ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"] }),
   // Lets the background page start the engine, and nothing else.
   content_security_policy: { extension_pages: "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'" },
   action: { default_title: "Dross", default_popup: "popup.html", default_icon: icons },
   content_scripts: [
-    // Among X's own scripts, to read the whole text of a post X cut short. It has no access to the extension.
+    // Only the page context can read truncated text. It has no extension privileges.
     { matches: PAGES, js: ["whole.js"], run_at: "document_idle", world: "MAIN" },
     { matches: PAGES, js: ["content.js"], css: ["page.css"], run_at: "document_idle" },
   ],
